@@ -1,3 +1,4 @@
+using SovereignOfAshes.Cards;
 using SovereignOfAshes.Session;
 using SovereignOfAshes.Turns;
 using UnityEngine;
@@ -5,9 +6,9 @@ using UnityEngine;
 namespace SovereignOfAshes.Presentation
 {
     /// <summary>
-    /// Tutorial guiado: uma partida fácil e sempre igual (semente fixa) com um painel de instruções por cima do jogo
-    /// normal. Cada passo destaca uma parte da tela; os de ação avançam sozinhos quando o jogador faz o que foi pedido
-    /// (jogar uma carta, encerrar o turno), e todos podem ser pulados.
+    /// Tutorial guiado e curto: uma partida fácil e sempre igual (semente fixa) com um painel de uma instrução por vez.
+    /// Princípios: uma tarefa por passo, frases curtas, destaque do que deve ser tocado, avanço automático quando o
+    /// jogador faz a ação (aprender fazendo) e tela limpa (só o essencial aparece durante o tutorial).
     /// </summary>
     public sealed partial class SovereignGameView
     {
@@ -19,14 +20,14 @@ namespace SovereignOfAshes.Presentation
             Board,
             TopBar,
             Hand,
-            LeftPanel,
-            RightPanel,
+            TargetCard,
             EndTurn
         }
 
         private enum TutorialAdvance
         {
             Button,
+            SelectCard,
             PlayCard,
             EndTurn
         }
@@ -41,60 +42,44 @@ namespace SovereignOfAshes.Presentation
 
         private static readonly TutorialStep[] TutorialSteps =
         {
+            // Começa já com uma ação (aprender fazendo): nada de telas só de leitura antes de tocar em algo.
             new TutorialStep
             {
-                Title = "Bem-vindo, Soberano",
-                Body = "Você defende o Núcleo Divino, no centro do tabuleiro. Os invasores nascem no anel externo e avançam um anel por turno até o Núcleo; se ele cair, você perde. Sobreviva 20 turnos.",
-                Area = TutorialArea.Board
+                Title = "Toque na carta que brilha",
+                Body = "Seu objetivo é proteger o Núcleo, o círculo no centro. Para começar, toque na carta que está brilhando lá embaixo.",
+                Area = TutorialArea.TargetCard,
+                Advance = TutorialAdvance.SelectCard
             },
             new TutorialStep
             {
-                Title = "Seus recursos",
-                Body = "No topo ficam a vida do Núcleo (os corações), a Fé (os cristais) que paga as cartas e o turno atual. A Fé volta a encher no começo de cada turno.",
-                Area = TutorialArea.TopBar
-            },
-            new TutorialStep
-            {
-                Title = "Sua mão",
-                Body = "Estas são as suas cartas. O número no canto é o custo em Fé. Passe o mouse numa carta para ampliá-la e ler o efeito.",
-                Area = TutorialArea.Hand
-            },
-            new TutorialStep
-            {
-                Title = "Jogue uma carta",
-                Body = "Clique numa carta e depois num setor destacado do tabuleiro. Cartas de uso imediato são jogadas só com o clique. O botão direito cancela. Jogue uma carta para continuar.",
-                Area = TutorialArea.Hand,
+                Title = "Agora toque num setor",
+                Body = "Toque num pedaço dos círculos para usar a carta ali. Ela gasta Fé: são os cristais azuis lá em cima.",
+                Area = TutorialArea.Board,
                 Advance = TutorialAdvance.PlayCard
             },
             new TutorialStep
             {
-                Title = "Invasores",
-                Body = "À direita ficam os invasores e a previsão do próximo turno. As setas no tabuleiro mostram para onde cada um vai marchar, então dá para se antecipar.",
-                Area = TutorialArea.RightPanel
-            },
-            new TutorialStep
-            {
-                Title = "Sua civilização",
-                Body = "À esquerda fica a sua civilização: ela combate sozinha a cada turno, mas ganha Razão. Se a Razão chegar ao máximo, ela vira herege e ataca o Núcleo. Cartas como o Sermão reduzem a Razão.",
-                Area = TutorialArea.LeftPanel
-            },
-            new TutorialStep
-            {
-                Title = "Alquimia",
-                Body = "Cartas Infundir criam conceitos num setor. Jogar um conceito sobre outro funde os dois em estruturas e seres (Forja, Golem, Santo...). A ordem importa: aperte G para ver todas as receitas no Grimório.",
-                Area = TutorialArea.Board
-            },
-            new TutorialStep
-            {
-                Title = "Encerrar o turno",
-                Body = "Quando terminar, clique em ENCERRAR TURNO. Os anéis giram, a sua civilização combate e os invasores marcham.",
+                Title = "Encerre o turno",
+                Body = "Muito bem! Quando não tiver mais o que jogar, toque em ENCERRAR TURNO. Aí os invasores andam.",
                 Area = TutorialArea.EndTurn,
                 Advance = TutorialAdvance.EndTurn
             },
             new TutorialStep
             {
-                Title = "Você está pronto!",
-                Body = "A partir daqui é com você. A cada 3 turnos surge uma Oferenda Divina (escolha 1 de 3 cartas), no turno 10 vem um chefe e no 15 o Rei Herege. Esc pausa a partida. Boa sorte!",
+                Title = "Os invasores",
+                Body = "Eles vêm dos Ermos (o anel de fora, de terra rachada) e andam rumo ao Núcleo. As setas mostram para onde cada um vai. Cartas de ataque (como Lança de Fogo) derrubam eles antes que cheguem lá.",
+                Area = TutorialArea.Board
+            },
+            new TutorialStep
+            {
+                Title = "Alquimia",
+                Body = "Cartas Infundir colocam um conceito (Ferro, Fogo...) num setor. Jogue outro por cima para criar algo novo. A tecla G abre o Grimório com as receitas.",
+                Area = TutorialArea.Hand
+            },
+            new TutorialStep
+            {
+                Title = "Pronto!",
+                Body = "Agora é com você. Em JOGAR AGORA você escolhe uma civilização (Filhos da Cinza é a mais simples) e começa. Quer ver mais coisas na tela? Use o botão MAIS INFO.",
                 Area = TutorialArea.None
             }
         };
@@ -170,6 +155,22 @@ namespace SovereignOfAshes.Presentation
             EnterTutorialStep();
         }
 
+        // Primeira carta que precisa de alvo no tabuleiro (a que o tutorial pede para tocar).
+        private int TutorialTargetCardIndex()
+        {
+            var hand = _session.Deck.Hand;
+
+            for (int i = 0; i < hand.Count; i++)
+            {
+                if (!hand[i].IsGlobal())
+                {
+                    return i;
+                }
+            }
+
+            return -1;
+        }
+
         private Rect TutorialAreaRect(TutorialArea area, float width, float height)
         {
             switch (area)
@@ -178,10 +179,21 @@ namespace SovereignOfAshes.Presentation
                     return new Rect(4f, 2f, width - 8f, TopBarHeight);
                 case TutorialArea.Hand:
                     return new Rect((width - 1040f) * 0.5f, height - HandCardHeight - 40f, 1040f, HandCardHeight + 36f);
-                case TutorialArea.LeftPanel:
-                    return Grow(_panelRects[PanelIdLeft], 6f);
-                case TutorialArea.RightPanel:
-                    return Grow(_panelRects[PanelIdRight], 6f);
+                case TutorialArea.TargetCard:
+                {
+                    int index = TutorialTargetCardIndex();
+                    int count = _session.Deck.Hand.Count;
+
+                    if (index < 0 || count == 0)
+                    {
+                        return TutorialAreaRect(TutorialArea.Hand, width, height);
+                    }
+
+                    float handWidth = count * HandCardWidth + (count - 1) * CardSpacing;
+                    float startX = (width - handWidth) * 0.5f;
+                    return Grow(new Rect(startX + index * (HandCardWidth + CardSpacing), height - HandCardHeight - 16f, HandCardWidth, HandCardHeight), 8f);
+                }
+
                 case TutorialArea.EndTurn:
                     return new Rect(width - 270f, height - 118f, 256f, 96f);
                 case TutorialArea.Board:
@@ -201,15 +213,40 @@ namespace SovereignOfAshes.Presentation
             }
 
             TutorialStep step = TutorialSteps[_tutorialStep];
+            int handNow = _session.Deck.Hand.Count;
 
-            // Os passos de ação avançam quando o jogador faz o pedido.
-            if (step.Advance == TutorialAdvance.PlayCard && _session.Deck.Hand.Count < _tutorialStartHand)
+            // Os passos de ação avançam sozinhos quando o jogador faz o pedido.
+            if (step.Advance == TutorialAdvance.SelectCard)
             {
-                NextTutorialStep();
-                return;
-            }
+                if (handNow < _tutorialStartHand)
+                {
+                    NextTutorialStep(); // jogou uma carta de uso imediato: pula também o passo do alvo
+                    NextTutorialStep();
+                    return;
+                }
 
-            if (step.Advance == TutorialAdvance.EndTurn && _session.Turns.TurnNumber > _tutorialStartTurn)
+                if (_selectedCard >= 0)
+                {
+                    NextTutorialStep();
+                    return;
+                }
+            }
+            else if (step.Advance == TutorialAdvance.PlayCard)
+            {
+                if (handNow < _tutorialStartHand)
+                {
+                    NextTutorialStep();
+                    return;
+                }
+
+                if (_selectedCard < 0)
+                {
+                    _tutorialStep--; // desistiu da carta: volta a pedir para escolher
+                    EnterTutorialStep();
+                    return;
+                }
+            }
+            else if (step.Advance == TutorialAdvance.EndTurn && _session.Turns.TurnNumber > _tutorialStartTurn)
             {
                 NextTutorialStep();
                 return;
@@ -221,11 +258,11 @@ namespace SovereignOfAshes.Presentation
             {
                 float pulse = 0.55f + 0.45f * Mathf.Sin(Time.unscaledTime * 4f);
                 Color gold = new Color(GuiTheme.Gold.r, GuiTheme.Gold.g, GuiTheme.Gold.b, pulse);
-                _theme.Outline(highlight, gold, 4f);
+                _theme.Outline(highlight, gold, 5f);
             }
 
-            // Painel de instruções no alto da tela, sem cobrir a mão nem os painéis laterais.
-            const float panelWidth = 780f;
+            // Painel de instruções no alto da tela, sem cobrir a mão.
+            const float panelWidth = 760f;
             var content = new GUIContent(step.Body);
             float bodyHeight = BodyStyle.CalcHeight(content, panelWidth - 60f);
             float panelHeight = 58f + bodyHeight + 78f;
@@ -233,16 +270,34 @@ namespace SovereignOfAshes.Presentation
             _theme.Panel(panel);
 
             _theme.ShadowText(new Rect(panel.x + 30f, panel.y + 12f, panel.width - 200f, 34f), step.Title, _theme.Title, GuiTheme.Gold);
-            _theme.ShadowText(new Rect(panel.xMax - 170f, panel.y + 12f, 140f, 34f),
-                $"Tutorial {_tutorialStep + 1}/{TutorialSteps.Length}", _theme.Small, GuiTheme.TextDim);
+            _theme.ShadowText(new Rect(panel.xMax - 190f, panel.y + 12f, 160f, 34f),
+                $"Passo {_tutorialStep + 1} de {TutorialSteps.Length}", _theme.Small, GuiTheme.TextDim);
             GUI.Label(new Rect(panel.x + 30f, panel.y + 52f, panel.width - 60f, bodyHeight), content, BodyStyle);
 
             float buttonsY = panel.yMax - 62f;
             bool lastStep = _tutorialStep == TutorialSteps.Length - 1;
 
+            if (lastStep)
+            {
+                if (MenuButton(new Rect(panel.x + 30f, buttonsY, 400f, 46f), "COMEÇAR PARTIDA DE VERDADE", primary: true))
+                {
+                    EndTutorial(completed: true);
+                    _bootstrapper.CloseSession();
+                    OpenCivilizationChoice(GameMode.Standard);
+                    return;
+                }
+
+                if (MenuButton(new Rect(panel.xMax - 320f, buttonsY, 290f, 46f), "CONTINUAR TREINANDO"))
+                {
+                    NextTutorialStep();
+                }
+
+                return;
+            }
+
             if (step.Advance == TutorialAdvance.Button)
             {
-                if (MenuButton(new Rect(panel.xMax - 250f, buttonsY, 220f, 46f), lastStep ? "CONCLUIR" : "PRÓXIMO", primary: true))
+                if (MenuButton(new Rect(panel.xMax - 250f, buttonsY, 220f, 46f), "PRÓXIMO", primary: true))
                 {
                     NextTutorialStep();
                 }
@@ -252,7 +307,7 @@ namespace SovereignOfAshes.Presentation
                 NextTutorialStep();
             }
 
-            if (!lastStep && MenuButton(new Rect(panel.x + 30f, buttonsY, 260f, 46f), "PULAR TUTORIAL"))
+            if (MenuButton(new Rect(panel.x + 30f, buttonsY, 260f, 46f), "PULAR TUTORIAL"))
             {
                 EndTutorial(completed: true);
             }

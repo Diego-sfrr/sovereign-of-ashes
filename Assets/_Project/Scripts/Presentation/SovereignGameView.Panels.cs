@@ -20,20 +20,38 @@ namespace SovereignOfAshes.Presentation
 
         private float HandleHeight => _mobileUi ? 24f : 16f;
 
+        /// <summary>Se o jogador ocultou este elemento do HUD (durante o tutorial tudo aparece).</summary>
+        private bool Hidden(int bit) => ((TutorialActive ? TutorialHud : _settings.HiddenElements) & bit) != 0;
+
+        // No tutorial a tela fica ainda mais limpa: sem Intervenção.
+        private const int TutorialHud = SovereignOfAshes.Session.GameSettings.SimpleHud | SovereignOfAshes.Session.GameSettings.HideIntervention;
+
+        /// <summary>Se a tela está no modo simples (o padrão): a Intervenção só aparece a partir do turno 2 e recolhida.</summary>
+        private bool IsSimpleHud =>
+            (_settings.HiddenElements & SovereignOfAshes.Session.GameSettings.ClassicHideMask) == SovereignOfAshes.Session.GameSettings.SimpleHud;
+
         // Usado só pelo modo de captura automática de telas.
         internal void MovePanelForCapture(int id, int x, int y) => _settings.SetPanelOffset(id, x, y);
 
-        /// <summary>Posição final do painel: a padrão mais o deslocamento salvo, sem sair da tela.</summary>
-        private Rect PlacePanel(int id, Rect basis, float width, float height)
+        /// <summary>
+        /// Posição final do painel: a padrão mais o deslocamento salvo, sem sair da tela. O retorno está nas medidas
+        /// normais (o painel é desenhado dentro de <c>BeginPart</c>, que aplica o tamanho escolhido em torno de <paramref name="anchor"/>);
+        /// <c>_panelRects</c> guarda onde ele realmente aparece, já com o tamanho aplicado.
+        /// </summary>
+        private Rect PlacePanel(int id, Rect basis, float width, float height, SovereignOfAshes.Session.HudPart part, Vector2 anchor)
         {
             (int x, int y) = _settings.GetPanelOffset(id);
             var rect = new Rect(basis.x + x, basis.y + y, basis.width, basis.height);
+            float scale = Mathf.Max(0.1f, PartScale(part));
 
-            // Mantém o painel (e a barrinha) sempre ao alcance do dedo.
-            float minY = TopBarHeight + HandleHeight + 2f;
-            rect.x = Mathf.Clamp(rect.x, 4f, Mathf.Max(4f, width - rect.width - 4f));
-            rect.y = Mathf.Clamp(rect.y, minY, Mathf.Max(minY, height - 90f));
-            _panelRects[id] = rect;
+            // Mantém o painel (e a barrinha) sempre ao alcance do dedo, olhando o tamanho que ele tem na tela.
+            Rect screen = ScaleAbout(anchor, scale, rect);
+            float minY = TopBarHeight + HandleHeight * scale + 2f;
+            screen.x = Mathf.Clamp(screen.x, 4f, Mathf.Max(4f, width - screen.width - 4f));
+            screen.y = Mathf.Clamp(screen.y, minY, Mathf.Max(minY, height - 90f));
+            rect.x = anchor.x + (screen.x - anchor.x) / scale;
+            rect.y = anchor.y + (screen.y - anchor.y) / scale;
+            _panelRects[id] = screen;
             return rect;
         }
 
@@ -46,8 +64,8 @@ namespace SovereignOfAshes.Presentation
             bool hover = handle.Contains(current != null ? current.mousePosition : new Vector2(-1f, -1f));
             bool dragging = _draggingPanel == id;
 
-            _theme.Fill(handle, dragging ? new Color(0.45f, 0.32f, 0.12f, 0.95f)
-                : hover ? new Color(0.30f, 0.21f, 0.10f, 0.92f) : new Color(0.16f, 0.11f, 0.08f, 0.82f));
+            _theme.Fill(handle, dragging ? GuiTheme.Alpha(GuiTheme.ChromeSelected, 0.95f)
+                : hover ? GuiTheme.Alpha(GuiTheme.ChromeHover, 0.92f) : GuiTheme.Alpha(GuiTheme.Chrome, 0.82f));
             _theme.Outline(handle, dragging || hover ? GuiTheme.Gold : GuiTheme.Bronze, 1f);
 
             // Três pontinhos no meio: indica que dá para arrastar.
@@ -108,11 +126,17 @@ namespace SovereignOfAshes.Presentation
         /// <summary>Se o ponto está sobre algum painel (o clique não deve cair no tabuleiro por baixo).</summary>
         private bool IsOverPanel(Vector2 point)
         {
+            if (_tipRect.width > 0f && _tipRect.Contains(point))
+            {
+                return true;
+            }
+
             for (int i = 0; i < _panelRects.Length; i++)
             {
                 Rect rect = _panelRects[i];
+                float handle = HandleHeight * PartScale(PanelPart(i));
 
-                if (rect.width > 0f && new Rect(rect.x, rect.y - HandleHeight, rect.width, rect.height + HandleHeight).Contains(point))
+                if (rect.width > 0f && new Rect(rect.x, rect.y - handle, rect.width, rect.height + handle).Contains(point))
                 {
                     return true;
                 }

@@ -87,10 +87,10 @@ namespace SovereignOfAshes.Presentation
             bool unlocked = _achievements.IsUnlocked(definition.Id);
             Color previous = GUI.color;
             _theme.Frame(rect, unlocked ? GuiTheme.Gold : GuiTheme.Bronze,
-                unlocked ? new Color(0.22f, 0.15f, 0.06f) : new Color(0.09f, 0.07f, 0.08f), unlocked ? 4f : 3f);
+                unlocked ? GuiTheme.ChromeSelected : GuiTheme.Ink, unlocked ? 4f : 3f);
 
             var icon = new Rect(rect.x + 10f, rect.y + 11f, 50f, 50f);
-            _theme.Image(icon, _art.Sprite("core"), unlocked ? Color.white : new Color(0.22f, 0.22f, 0.25f, 1f));
+            _theme.Image(icon, _art.Emblem(GuiTheme.Palette), unlocked ? Color.white : new Color(0.22f, 0.22f, 0.25f, 1f));
 
             GUI.color = unlocked ? Color.white : new Color(1f, 1f, 1f, 0.6f);
             GUI.Label(new Rect(rect.x + 72f, rect.y + 5f, rect.width - 84f, 26f), definition.Name, _theme.Title);
@@ -135,11 +135,18 @@ namespace SovereignOfAshes.Presentation
             float shown = Mathf.Min(slideIn, slideOut);
             shown = shown * shown * (3f - 2f * shown);
 
+            if (Hidden(SovereignOfAshes.Session.GameSettings.HideToasts))
+            {
+                return;
+            }
+
             var rect = new Rect((width - 460f) * 0.5f, Mathf.Lerp(-84f, 70f, shown), 460f, 74f);
-            _theme.Frame(rect, GuiTheme.Gold, new Color(0.17f, 0.11f, 0.05f, 0.97f), 4f);
-            _theme.Image(new Rect(rect.x + 10f, rect.y + 10f, 54f, 54f), _art.Sprite("core"), Color.white);
+            PartScope scope = BeginPart(SovereignOfAshes.Session.HudPart.Toasts, new Vector2(width * 0.5f, 0f));
+            _theme.Frame(rect, GuiTheme.Gold, GuiTheme.Alpha(GuiTheme.ChromeSelected, 0.97f), 4f);
+            _theme.Image(new Rect(rect.x + 10f, rect.y + 10f, 54f, 54f), _art.Emblem(GuiTheme.Palette), Color.white);
             _theme.ShadowText(new Rect(rect.x + 74f, rect.y + 6f, rect.width - 84f, 22f), "CONQUISTA DESBLOQUEADA", _theme.Tag, GuiTheme.Gold);
             _theme.ShadowText(new Rect(rect.x + 74f, rect.y + 28f, rect.width - 84f, 38f), _toast.Name, _theme.Number, Color.white);
+            EndPart(scope);
         }
     }
 }

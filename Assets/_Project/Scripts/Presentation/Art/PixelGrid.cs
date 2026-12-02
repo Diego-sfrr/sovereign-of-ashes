@@ -76,6 +76,14 @@ namespace SovereignOfAshes.Presentation.Art
             .Add('h', 0x55505E);
 
         /// <summary>
+        /// Paleta do emblema do jogo (o sol do Núcleo) no tema Esmeralda: o ouro vira esmeralda.
+        /// </summary>
+        public static PixelPalette EmeraldEmblem { get; } = new PixelPalette()
+            .Add('k', 0x10241C).Add('w', 0xEAFFF2)
+            .Add('g', 0x3FD488).Add('G', 0x1B8A56)
+            .Add('y', 0xB8FFD6);
+
+        /// <summary>
         /// Registra uma cor.
         /// </summary>
         /// <param name="key">Caractere (não pode ser '.').</param>

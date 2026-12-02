@@ -39,3 +39,7 @@ Thumbs.db
 
 # Temporarios do build Android
 .utmp/
+
+# Chaves de assinatura do Android (nunca versionar)
+*.keystore
+*.jks

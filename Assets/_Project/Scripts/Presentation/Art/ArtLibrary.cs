@@ -16,6 +16,7 @@ namespace SovereignOfAshes.Presentation.Art
         private readonly Dictionary<string, Texture2D> _sprites = new Dictionary<string, Texture2D>();
         private readonly Dictionary<string, Texture2D> _illustrations = new Dictionary<string, Texture2D>();
         private readonly List<Texture2D> _owned = new List<Texture2D>();
+        private Texture2D _emeraldEmblem;
         private bool _disposed;
 
         /// <summary>
@@ -42,6 +43,28 @@ namespace SovereignOfAshes.Presentation.Art
             texture.wrapMode = TextureWrapMode.Clamp;
             _sprites[key] = texture;
             return texture;
+        }
+
+        /// <summary>
+        /// Emblema do jogo (o sol do Núcleo) na cor da paleta: dourado na Brasa, esmeralda na Esmeralda.
+        /// </summary>
+        /// <param name="palette">Paleta em uso.</param>
+        /// <returns>Textura (pertence à biblioteca).</returns>
+        public Texture2D Emblem(PaletteKind palette)
+        {
+            if (palette != PaletteKind.Emerald)
+            {
+                return Sprite("core");
+            }
+
+            if (_emeraldEmblem == null && PixelSprites.TryGet("core", out PixelSpriteDefinition definition))
+            {
+                _emeraldEmblem = FromPixels(definition.Width, definition.Height, PixelGrid.Rasterize(definition, PixelPalette.EmeraldEmblem));
+                _emeraldEmblem.filterMode = FilterMode.Point;
+                _emeraldEmblem.wrapMode = TextureWrapMode.Clamp;
+            }
+
+            return _emeraldEmblem != null ? _emeraldEmblem : Sprite("core");
         }
 
         /// <summary>Arte de um elemento da alquimia.</summary>
@@ -182,6 +205,125 @@ namespace SovereignOfAshes.Presentation.Art
             texture.filterMode = FilterMode.Point;
             texture.wrapMode = TextureWrapMode.Repeat;
             return texture;
+        }
+
+        /// <summary>
+        /// Cria o terreno de um anel do tabuleiro, em pixel art repetível: piso de templo (0, Santuário),
+        /// vila vista de cima (1, Civilização) ou terra rachada com brasas (2, Ermos).
+        /// </summary>
+        /// <param name="ring">Índice do anel (0 = interno).</param>
+        /// <param name="size">Lado em pixels (múltiplo de 8).</param>
+        /// <param name="dark">Tom escuro da paleta do anel.</param>
+        /// <param name="mid">Tom médio.</param>
+        /// <param name="light">Tom claro.</param>
+        /// <param name="seed">Semente.</param>
+        /// <returns>Textura repetível, de filtro "Point".</returns>
+        public Texture2D CreateZoneTerrain(int ring, int size, Color dark, Color mid, Color light, int seed)
+        {
+            Texture2D texture = Own(new Texture2D(size, size, TextureFormat.RGBA32, false));
+            texture.SetPixels(ZoneTerrain.Generate(ring, size, dark, mid, light, seed));
+            texture.Apply();
+            texture.filterMode = FilterMode.Point;
+            texture.wrapMode = TextureWrapMode.Repeat;
+            return texture;
+        }
+
+        /// <summary>
+        /// Cria uma textura de piso de lajes, pixelada e repetível: fileiras de pedras separadas por argamassa escura,
+        /// com bordas em relevo e um pouco de granulação.
+        /// </summary>
+        /// <param name="size">Tamanho em pixels.</param>
+        /// <param name="dark">Tom escuro.</param>
+        /// <param name="mid">Tom médio (predominante).</param>
+        /// <param name="light">Tom claro.</param>
+        /// <param name="seed">Semente.</param>
+        /// <returns>Textura repetível.</returns>
+        public Texture2D CreateFlagstone(int size, Color dark, Color mid, Color light, int seed)
+        {
+            var random = new System.Random(seed);
+            var pixels = new Color[size * size];
+            Color mortar = Color.Lerp(dark, Color.black, 0.65f);
+            mortar.a = 1f;
+            int y = 0;
+
+            foreach (int rowHeight in SplitLength(size, random, Math.Max(6, size / 6), Math.Max(8, size / 4)))
+            {
+                int x = random.Next(size);
+
+                foreach (int width in SplitLength(size, random, Math.Max(8, size / 4), Math.Max(12, size * 2 / 5)))
+                {
+                    float tone = (float)random.NextDouble();
+                    Color body = tone < 0.5f ? Color.Lerp(dark, mid, tone * 2f) : Color.Lerp(mid, light, (tone - 0.5f) * 0.9f);
+
+                    for (int dy = 0; dy < rowHeight; dy++)
+                    {
+                        for (int dx = 0; dx < width; dx++)
+                        {
+                            Color color;
+
+                            if (dx == width - 1 || dy == rowHeight - 1)
+                            {
+                                color = mortar;
+                            }
+                            else if (dy == 0 || dx == 0)
+                            {
+                                color = Color.Lerp(body, light, 0.45f);
+                            }
+                            else if (dy == rowHeight - 2 || dx == width - 2)
+                            {
+                                color = Color.Lerp(body, dark, 0.4f);
+                            }
+                            else
+                            {
+                                float grain = (float)random.NextDouble();
+                                color = grain < 0.07f ? Color.Lerp(body, light, 0.3f) : grain < 0.15f ? Color.Lerp(body, dark, 0.3f) : body;
+                            }
+
+                            color.a = 1f;
+                            pixels[((y + dy) % size) * size + (x + dx) % size] = color;
+                        }
+                    }
+
+                    x += width;
+                }
+
+                y += rowHeight;
+            }
+
+            Texture2D texture = Own(new Texture2D(size, size, TextureFormat.RGBA32, false));
+            texture.SetPixels(pixels);
+            texture.Apply();
+            texture.filterMode = FilterMode.Point;
+            texture.wrapMode = TextureWrapMode.Repeat;
+            return texture;
+        }
+
+        // Divide um comprimento em partes inteiras entre min e max (a soma dá exatamente o total, para a textura repetir sem emenda).
+        private static System.Collections.Generic.List<int> SplitLength(int total, System.Random random, int min, int max)
+        {
+            var parts = new System.Collections.Generic.List<int>();
+            int remaining = total;
+
+            while (remaining > 0)
+            {
+                if (remaining <= max)
+                {
+                    parts.Add(remaining);
+                    break;
+                }
+
+                int part = random.Next(min, max + 1);
+
+                if (remaining - part < min)
+                {
+                    part = remaining - min;
+                }
+
+                parts.Add(part);
+                remaining -= part;
+            }
+
+            return parts;
         }
 
         /// <summary>

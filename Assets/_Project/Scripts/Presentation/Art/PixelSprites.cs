@@ -877,6 +877,7 @@ namespace SovereignOfAshes.Presentation.Art
                 case "victory":
                     return 1920f / 1080f;
                 case "logo":
+                case "logo_emerald":
                     return 1600f / 893f;
                 case "cardback":
                     return 384f / 512f;
@@ -888,8 +889,16 @@ namespace SovereignOfAshes.Presentation.Art
         /// <summary>Fundo pintado atrás do tabuleiro (<c>Resources/UI/backdrop</c>).</summary>
         public const string BackdropPath = "UI/backdrop";
 
-        /// <summary>Logo do jogo, com bordas translúcidas (<c>Resources/UI/logo</c>).</summary>
+        /// <summary>Logo do jogo, com bordas translúcidas, na versão dourada (<c>Resources/UI/logo</c>).</summary>
         public const string LogoPath = "UI/logo";
+
+        /// <summary>Logo do jogo na versão verde, do tema Esmeralda (<c>Resources/UI/logo_emerald</c>).</summary>
+        public const string LogoEmeraldPath = "UI/logo_emerald";
+
+        /// <summary>Caminho do logo que combina com a paleta.</summary>
+        /// <param name="palette">Paleta em uso.</param>
+        /// <returns>Caminho em Resources.</returns>
+        public static string LogoFor(PaletteKind palette) => palette == PaletteKind.Emerald ? LogoEmeraldPath : LogoPath;
 
         /// <summary>Tela de derrota (<c>Resources/UI/defeat</c>).</summary>
         public const string DefeatPath = "UI/defeat";

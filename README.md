@@ -46,6 +46,15 @@ Ao abrir o jogo aparece o **menu principal** (Jogar agora, Como jogar, Configura
 
 **Painéis recolhíveis:** durante a partida cada seção dos painéis (Civilizações, Ao fim deste turno, Invasores, Mandamentos, Crônica e Intervenção) tem um botão `-`/`+` para abrir e fechar; com a Crônica fechada o tabuleiro ganha espaço. O jogo lembra o que você deixou fechado.
 
+**Interface e controles:** em **Configurações → Interface e controles** dá para deixar a tela do seu jeito. *Tamanho na
+partida* (Menor a Grande) escala tudo de uma vez; *Cores do jogo* troca entre **Esmeralda** (verde, o visual novo) e
+**Brasa** (dourado); *Folhagem* liga ou desliga as vinhas e folhas dos painéis. O botão **TAMANHO E VISIBILIDADE...**
+abre uma tela com uma linha para cada elemento da partida (painéis de civilizações, Crônica e Intervenção, legenda dos
+anéis, faixa de turno, texto de ajuda, dicas guiadas, aviso de conquista, botões do alto, Mandamentos, pilhas, cartas da
+mão e ENCERRAR TURNO): cada um pode ficar *Normal*, *Discreto* (transparente, sem sair do lugar) ou *Oculto*, e o tamanho
+vai de 60% a 140%, com uma prévia ao vivo. **RESTAURAR** volta tudo ao normal; **TELA COMPLETA** e **TELA SIMPLES** são
+atalhos. Esconder um elemento só tira o desenho, a regra do jogo continua.
+
 **História:** o jogo tem lore próprio (ver `HISTORIA.md`): o Primeiro Soberano que partiu, o Núcleo que é âncora e prisão, a Razão como despertar. A Crônica abre com o mito, cada civilização tem sua frase, os invasores falam na primeira vez que surgem, o Inquisidor tem fala própria no turno 10 e na morte, e a tela de fim de jogo mostra um epílogo (vitória por civilização; derrota pela causa).
 
 **Áudio:** música (tema do menu e tema de batalha, em loop contínuo) e 21 efeitos sonoros (cartas, alquimia, dano no Núcleo, Fé, anéis girando, heresia, vitória/derrota...). Tudo é **sintetizado por código** ao abrir o jogo, sem arquivos de som.
@@ -133,11 +142,43 @@ Assets/_Project/
 Um comando só (Unity Hub aberto):
 
 ```powershell
-.\publicar-versao.ps1 -Version 0.4.0 -Notes "Novo chefe e ajustes" -DownloadUrl "https://link-do-zip"
+.\publicar-versao.ps1 -Version 0.4.0 -Notes "Novo chefe e ajustes"
 ```
 
-Ele grava a versão, roda os testes (para se algum falhar), gera o build, atualiza a pasta e o
-`SovereignOfAshes-Windows.zip` na área de trabalho e escreve `tools\version.json`. O jogo consulta o endereço
-`SupportInfo.UpdateManifestUrl` ao abrir e mostra "Nova versão disponível" com botão de baixar. Para o aviso
-funcionar, publique o `version.json` num endereço público e preencha essa constante (ou guarde o id de um gist em
-`tools\gist-id.txt` para o script atualizar sozinho).
+Ele grava a versão, roda os testes (para se algum falhar), gera o build do Windows e o **APK** do Android, atualiza a
+pasta e o `SovereignOfAshes-Windows.zip` na área de trabalho, calcula o SHA-256 dos dois arquivos e escreve
+`tools\version.json`. O jogo consulta o endereço `SupportInfo.UpdateManifestUrl` ao abrir e mostra "Nova versão
+disponível".
+
+### Atualizar sem desinstalar
+
+- **No celular conectado por cabo:** `.\atualizar-celular.ps1` (ou `-Build` para gerar o APK antes). Usa `adb install -r`:
+  o Android troca o app por cima e o progresso fica guardado. O script mostra a versão antes e depois e confere que a
+  data da primeira instalação não mudou.
+- **Para quem recebeu o APK:** é só abrir o APK novo; o Android pergunta "Atualizar?". Funciona porque o APK sai sempre
+  assinado com a mesma chave (a chave de depuração do Unity em `%USERPROFILE%\.android\debug.keystore`, **faça backup
+  dela e nunca troque**) e o `versionCode` sobe a cada APK gerado (`SovereignSetup.BuildAndroid`).
+- **Dentro do jogo (atualização automática):** se o `version.json` trouxer links diretos com SHA-256 (campos `apkUrl` +
+  `apkSha256` para Android e `zipUrl` + `zipSha256` para Windows), o botão **ATUALIZAR AGORA** do menu baixa o arquivo,
+  confere o SHA-256 e instala por cima: no Android abre o instalador do sistema (a pessoa libera "instalar desta fonte"
+  uma vez e confirma); no Windows o jogo fecha, um script copia os arquivos novos por cima da pasta e abre o jogo de
+  novo. Sem os links diretos, o botão só abre a página de download.
+
+Os links diretos precisam ser **https** e de um lugar que entregue o arquivo de verdade (o MediaFire não serve). O jogo
+já sai configurado para as **Releases do repositório público do GitHub** (`Diego-sfrr/sovereign-of-ashes`):
+`SupportInfo.UpdateManifestUrl` aponta para
+`https://github.com/Diego-sfrr/sovereign-of-ashes/releases/latest/download/version.json` e `tools\release-repo.txt` tem a
+linha `Diego-sfrr/sovereign-of-ashes`. Com esse arquivo presente, o `publicar-versao.ps1` **cria uma release pública**
+`v<versão>` com o zip, o APK e o `version.json` (o endereço fixo acima passa a servir sempre a release mais recente).
+Para publicar em outro lugar, apague `tools\release-repo.txt` e use `-ZipUrl`/`-ApkUrl` com links próprios, ou um gist
+(`tools\gist-id.txt`) — e troque a constante, porque ela fica gravada em cada build já entregue.
+
+O que o jogo envia: ao abrir, **uma** requisição GET ao endereço acima (como qualquer navegador: o IP e o `User-Agent`
+padrão do Unity, nada da partida nem de conta). Sem internet, não acontece nada.
+
+### Testar a atualização sem publicar nada
+
+O jogo aceita um servidor do próprio computador (só `127.0.0.1`/`localhost`): no Windows com
+`-sovereign-update-url http://127.0.0.1:8765/version.json` (e `-sovereign-update-auto` para confirmar sozinho); no Android
+com os extras `sovereign_update_url` / `sovereign_update_auto` da intent (`adb reverse tcp:8765 tcp:8765`). Para isso o
+build precisa sair com `-sovereign-test-updater` (libera http só nesse build de teste).

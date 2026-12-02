@@ -31,7 +31,7 @@ namespace SovereignOfAshes.Presentation
             _theme.ShadowText(new Rect(0f, head, width, 56f), "ESCOLHA UM PACTO", _theme.Heading, GuiTheme.Gold);
             _theme.Divider(width * 0.5f - 280f, head + 60f, 560f);
             _theme.ShadowText(new Rect(0f, head + 72f, width, 30f),
-                $"{modeName} com {CivilizationCatalog.Find(_pendingCivilization)?.Name ?? "os Filhos da Cinza"}: um pacto muda as regras desta partida. Toda vantagem tem um preço.", _theme.Centered, GuiTheme.Text);
+                $"{modeName} com {CivilizationCatalog.Find(_pendingCivilization)?.Name ?? "os Filhos da Cinza"}: um pacto muda as regras desta partida. Primeira vez? Toque em JOGAR SEM PACTO.", _theme.Centered, GuiTheme.Text);
 
             const float cardWidth = 360f;
             const float cardHeight = 360f;
@@ -47,7 +47,7 @@ namespace SovereignOfAshes.Presentation
                 var rect = new Rect(startX + i * (cardWidth + gap), top, cardWidth, cardHeight);
                 bool hover = rect.Contains(mouse);
                 _theme.Frame(rect, hover ? GuiTheme.Gold : GuiTheme.Bronze,
-                    hover ? new Color(0.20f, 0.14f, 0.07f) : new Color(0.10f, 0.08f, 0.08f), hover ? 5f : 4f);
+                    hover ? GuiTheme.ChromeHover : GuiTheme.Ink, hover ? 5f : 4f);
 
                 _theme.ShadowText(new Rect(rect.x + 10f, rect.y + 24f, rect.width - 20f, 48f), covenant.Name, _theme.Heading, GuiTheme.Gold);
                 _theme.Divider(rect.x + 30f, rect.y + 82f, rect.width - 60f);
@@ -80,7 +80,8 @@ namespace SovereignOfAshes.Presentation
 
             float below = top + cardHeight + 28f;
 
-            if (MenuButton(new Rect(width * 0.5f - 330f, below, 320f, 56f), "JOGAR SEM PACTO"))
+            // Primeira partida: sem pacto é o caminho mais simples, então o botão ganha o destaque.
+            if (MenuButton(new Rect(width * 0.5f - 330f, below, 320f, 56f), "JOGAR SEM PACTO", primary: _settings.GamesStarted <= 1))
             {
                 StartGame(_pendingMode, null, _pendingCivilization);
             }

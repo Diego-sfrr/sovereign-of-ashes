@@ -26,6 +26,8 @@ namespace SovereignOfAshes.Presentation
             Civilization,
             Support,
             Feedback,
+            Interface,
+            HudParts,
             Playing,
             Paused
         }
@@ -64,7 +66,7 @@ namespace SovereignOfAshes.Presentation
 
         private GUIStyle HintStyle => _hintStyle ?? (_hintStyle = new GUIStyle(_theme.Small) { fontSize = 16, wordWrap = true });
 
-        private bool IsMenuScreen => _uiScreen == UiScreen.Menu || _uiScreen == UiScreen.HowToPlay || _uiScreen == UiScreen.Settings || _uiScreen == UiScreen.Achievements || _uiScreen == UiScreen.Covenant || _uiScreen == UiScreen.Civilization || _uiScreen == UiScreen.Support || _uiScreen == UiScreen.Feedback;
+        private bool IsMenuScreen => _uiScreen == UiScreen.Menu || _uiScreen == UiScreen.HowToPlay || _uiScreen == UiScreen.Settings || _uiScreen == UiScreen.Achievements || _uiScreen == UiScreen.Covenant || _uiScreen == UiScreen.Civilization || _uiScreen == UiScreen.Support || _uiScreen == UiScreen.Feedback || _uiScreen == UiScreen.Interface || _uiScreen == UiScreen.HudParts;
 
         // ------------------------------------------------------------------ Ciclo de vida
 
@@ -91,6 +93,12 @@ namespace SovereignOfAshes.Presentation
                 _newRecord = false;
                 ResetTutorialForNewSession();
 
+                if (_settings.GamesStarted <= 1 && IsSimpleHud)
+                {
+                    // Primeira partida no modo simples: a Intervenção aparece recolhida (um toque abre).
+                    _settings.PanelsCollapsed |= PanelIntervention;
+                }
+
                 if (_mobileUi)
                 {
                     // Na tela pequena o log e os mandamentos começam recolhidos (um toque abre).
@@ -116,6 +124,13 @@ namespace SovereignOfAshes.Presentation
             next.Mode = mode;
             next.CovenantId = covenantId;
             next.CivilizationId = civilizationId;
+
+            if (_settings.GamesStarted < 1000000)
+            {
+                _settings.GamesStarted++;
+                SaveSettings();
+            }
+
             _bootstrapper.StartNewGame(next);
         }
 
@@ -123,7 +138,12 @@ namespace SovereignOfAshes.Presentation
         {
             if (!_captureMode)
             {
+#if UNITY_STANDALONE_WIN
+                // Janela sem borda na resolução da área de trabalho: sem faixas pretas nem troca do modo de vídeo.
+                Screen.fullScreenMode = _settings.Fullscreen ? FullScreenMode.FullScreenWindow : FullScreenMode.Windowed;
+#else
                 Screen.fullScreen = _settings.Fullscreen;
+#endif
             }
         }
 
@@ -165,6 +185,8 @@ namespace SovereignOfAshes.Presentation
                 case "civilization": OpenCivilizationChoice(GameMode.Standard); break;
                 case "support": _uiScreen = UiScreen.Support; break;
                 case "feedback": _uiScreen = UiScreen.Feedback; break;
+                case "interface": _uiScreen = UiScreen.Interface; break;
+                case "parts": _uiScreen = UiScreen.HudParts; break;
                 default: _uiScreen = UiScreen.Menu; break;
             }
         }
@@ -181,16 +203,38 @@ namespace SovereignOfAshes.Presentation
 
         // ------------------------------------------------------------------ Primitivas
 
-        private bool MenuButton(Rect rect, string label, bool primary = false)
+        private static readonly Color IvoryText = new Color(1f, 0.953f, 0.839f);
+        private static Color ParchmentText => GuiTheme.Parchment;
+
+        private bool MenuButton(Rect rect, string label, bool primary = false, bool quiet = false)
         {
             Vector2 mouse = Event.current != null ? Event.current.mousePosition : new Vector2(-1f, -1f);
             bool hover = rect.Contains(mouse);
-            Color border = hover || primary ? GuiTheme.Gold : GuiTheme.Bronze;
-            Color fill = primary
-                ? (hover ? new Color(0.62f, 0.18f, 0.10f) : new Color(0.46f, 0.12f, 0.08f))
-                : (hover ? new Color(0.32f, 0.21f, 0.10f) : new Color(0.16f, 0.11f, 0.08f));
-            _theme.Frame(rect, border, fill, primary ? 4f : 3f);
-            _theme.ShadowText(rect, label, _theme.ButtonText, Color.white);
+            ButtonTier tier = primary ? ButtonTier.Primary : quiet ? ButtonTier.Quiet : ButtonTier.Secondary;
+            float pulse = primary ? 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 2.4f) : 0f;
+            _theme.ButtonSkin(rect, tier, hover, pulse);
+
+            GUIStyle style = quiet ? _theme.LinkText : rect.height >= 80f ? _theme.ButtonTextLarge : _theme.ButtonText;
+            Color textColor = primary ? IvoryText : hover ? Color.white : quiet ? GuiTheme.LinkDim : ParchmentText;
+
+            if (quiet && hover)
+            {
+                textColor = GuiTheme.Gold;
+            }
+
+            // Losango dourado ao lado do texto quando o mouse está em cima.
+            if (hover && !quiet)
+            {
+                float diamond = rect.height >= 80f ? 8f : 6f;
+                _theme.Fill(new Rect(rect.x + 18f, rect.center.y - diamond * 0.5f, diamond, diamond), GuiTheme.Gold);
+                _theme.Fill(new Rect(rect.xMax - 18f - diamond, rect.center.y - diamond * 0.5f, diamond, diamond), GuiTheme.Gold);
+            }
+
+            // No celular as fontes são maiores: o texto encolhe só o necessário para caber numa linha dentro do botão.
+            int fontBefore = style.fontSize;
+            style.fontSize = FitFontSize(style, label, rect.width - (quiet ? 8f : 36f));
+            _theme.ShadowText(rect, label, style, textColor);
+            style.fontSize = fontBefore;
             bool clicked = GUI.Button(rect, GUIContent.none, GUIStyle.none);
 
             if (clicked)
@@ -201,15 +245,46 @@ namespace SovereignOfAshes.Presentation
             return clicked;
         }
 
+        private static readonly GUIContent MeasureContent = new GUIContent();
+
+        /// <summary>
+        /// Maior tamanho de fonte (no máximo o do estilo, no mínimo 60% dele) com que o texto cabe em uma linha na largura
+        /// dada. Mede com a quebra de linha desligada e não cria objetos novos a cada quadro.
+        /// </summary>
+        private static int FitFontSize(GUIStyle style, string label, float availableWidth)
+        {
+            int size = style.fontSize;
+
+            if (size <= 0 || string.IsNullOrEmpty(label) || availableWidth <= 0f)
+            {
+                return size;
+            }
+
+            MeasureContent.text = label;
+            bool wrap = style.wordWrap;
+            style.wordWrap = false;
+            float width = style.CalcSize(MeasureContent).x;
+            style.wordWrap = wrap;
+
+            if (width <= availableWidth)
+            {
+                return size;
+            }
+
+            return Mathf.Max(Mathf.RoundToInt(size * 0.6f), Mathf.FloorToInt(size * availableWidth / width));
+        }
+
         /// <summary>Botão de opção (grupo de escolha única): o selecionado fica dourado.</summary>
         private bool OptionButton(Rect rect, string label, bool selected)
         {
             Vector2 mouse = Event.current != null ? Event.current.mousePosition : new Vector2(-1f, -1f);
             bool hover = rect.Contains(mouse);
-            Color border = selected ? GuiTheme.Gold : hover ? GuiTheme.Text : GuiTheme.Bronze;
-            Color fill = selected ? new Color(0.40f, 0.27f, 0.08f) : hover ? new Color(0.24f, 0.17f, 0.09f) : new Color(0.12f, 0.09f, 0.08f);
-            _theme.Frame(rect, border, fill, selected ? 4f : 3f);
-            _theme.ShadowText(rect, label, _theme.SmallNumber, selected ? Color.white : GuiTheme.Text);
+            _theme.ButtonSkin(rect, selected ? ButtonTier.Selected : ButtonTier.Secondary, hover && !selected);
+            GUIStyle optionStyle = _theme.SmallNumber;
+            int optionFontBefore = optionStyle.fontSize;
+            optionStyle.fontSize = FitFontSize(optionStyle, label, rect.width - 20f);
+            _theme.ShadowText(rect, label, optionStyle, selected ? Color.white : hover ? Color.white : ParchmentText);
+            optionStyle.fontSize = optionFontBefore;
             bool changed = GUI.Button(rect, GUIContent.none, GUIStyle.none) && !selected;
 
             if (changed)
@@ -246,6 +321,7 @@ namespace SovereignOfAshes.Presentation
         {
             HandleMenuKeys();
             DrawMenuBackdrop(width, height);
+            DrawMenuFoliage(width, height);
 
             switch (_uiScreen)
             {
@@ -256,6 +332,8 @@ namespace SovereignOfAshes.Presentation
                 case UiScreen.Civilization: DrawCivilizationChoice(width, height); break;
                 case UiScreen.Support: DrawSupport(width, height); break;
                 case UiScreen.Feedback: DrawFeedback(width, height); break;
+                case UiScreen.Interface: DrawInterface(width, height); break;
+                case UiScreen.HudParts: DrawHudParts(width, height); break;
                 default: DrawMainMenu(width, height); break;
             }
         }
@@ -271,7 +349,15 @@ namespace SovereignOfAshes.Presentation
 
             if (current.keyCode == KeyCode.Escape)
             {
-                if (_uiScreen == UiScreen.Settings)
+                if (_uiScreen == UiScreen.HudParts)
+                {
+                    _uiScreen = UiScreen.Interface;
+                }
+                else if (_uiScreen == UiScreen.Interface)
+                {
+                    _uiScreen = UiScreen.Settings;
+                }
+                else if (_uiScreen == UiScreen.Settings)
                 {
                     LeaveSettings();
                 }
@@ -292,7 +378,10 @@ namespace SovereignOfAshes.Presentation
 
             if (painting != null)
             {
+                Color previousTint = GUI.color;
+                GUI.color = GuiTheme.BackdropTint;
                 CardPainter.DrawCover(new Rect(0f, 0f, width, height), painting);
+                GUI.color = previousTint;
             }
             else
             {
@@ -300,9 +389,10 @@ namespace SovereignOfAshes.Presentation
             }
 
             // Escurece o conjunto e as bordas para o texto ler bem.
-            _theme.Fill(new Rect(0f, 0f, width, height), new Color(0f, 0f, 0f, 0.42f));
-            _theme.Fill(new Rect(0f, 0f, width, 150f), new Color(0f, 0f, 0f, 0.35f));
-            _theme.Fill(new Rect(0f, height - 150f, width, 150f), new Color(0f, 0f, 0f, 0.45f));
+            float dim = GuiTheme.BackdropDim;
+            _theme.Fill(new Rect(0f, 0f, width, height), new Color(0f, 0f, 0f, 0.42f * dim));
+            _theme.Fill(new Rect(0f, 0f, width, 150f), new Color(0f, 0f, 0f, 0.35f * dim));
+            _theme.Fill(new Rect(0f, height - 150f, width, 150f), new Color(0f, 0f, 0f, 0.45f * dim));
 
             if (_session == null && Event.current != null && Event.current.type == EventType.Repaint)
             {
@@ -316,15 +406,22 @@ namespace SovereignOfAshes.Presentation
         {
             float cx = width * 0.5f;
 
-            Texture2D logo = _art.Painting(ArtCatalog.LogoPath);
+            // Em telas mais baixas (celular) o logo e o conjunto encolhem um pouco para tudo caber sem apertar.
+            float scale = Mathf.Clamp(height / 1080f, 0.8f, 1f);
+            float centerY = 316f * scale;
+            float logoBottom = 330f * scale;
+            Texture2D logo = _art.Painting(ArtCatalog.LogoFor(GuiTheme.Palette));
 
             if (logo != null)
             {
                 // O logo tem bordas translúcidas: respira de leve e se mistura ao fundo.
                 float breathe = 1f + 0.012f * Mathf.Sin(Time.time * 1.6f);
-                float logoWidth = 1180f * breathe;
-                float logoHeight = logoWidth / ArtCatalog.TrueAspect(logo);
-                GUI.DrawTexture(new Rect(cx - logoWidth * 0.5f, -14f - (logoHeight - 660f) * 0.5f, logoWidth, logoHeight), logo, ScaleMode.StretchToFill, true);
+                float baseWidth = 1180f * scale;
+                float baseHeight = baseWidth / ArtCatalog.TrueAspect(logo);
+                float logoWidth = baseWidth * breathe;
+                float logoHeight = baseHeight * breathe;
+                GUI.DrawTexture(new Rect(cx - logoWidth * 0.5f, centerY - logoHeight * 0.5f, logoWidth, logoHeight), logo, ScaleMode.StretchToFill, true);
+                logoBottom = centerY + baseHeight * 0.5f;
             }
             else
             {
@@ -332,58 +429,111 @@ namespace SovereignOfAshes.Presentation
                 _theme.ShadowText(new Rect(0f, 330f, width, 34f), "Ecos do Trono Vazio", _theme.Centered, GuiTheme.Text);
             }
 
-            // Na primeira vez o tutorial ganha o destaque; depois o JOGAR AGORA volta a ser o principal.
+            // Vinheta escura atrás dos botões: dá contraste ao texto e liga o menu ao logo.
+            _theme.FadeUp(new Rect(0f, logoBottom - 70f, width, height - logoBottom + 70f), GuiTheme.Alpha(GuiTheme.ScrimColor, 0.82f));
+            DrawMenuBushes(width, height);
+            _theme.Divider(cx - 170f, logoBottom + 12f, 340f);
+
+            // Nível 1: a ação principal. Nível 2: modos e aprendizado. Nível 3: atalhos discretos.
             bool firstTime = !_settings.TutorialDone;
+            float touch = _mobileUi ? 1.12f : 1f;
+            float top = logoBottom + 42f;
+            float primaryWidth = 540f * touch;
+            var primaryRect = new Rect(cx - primaryWidth * 0.5f, top, primaryWidth, 84f * touch);
+            float rowY = primaryRect.yMax + 18f;
+            float half = (primaryWidth - 16f) * 0.5f;
+            var leftRect = new Rect(primaryRect.x, rowY, half, 58f * touch);
+            var rightRect = new Rect(primaryRect.x + half + 16f, rowY, half, 58f * touch);
 
-            if (MenuButton(new Rect(cx - 580f, 628f, 360f, 70f), "JOGAR AGORA", primary: !firstTime))
+            string record = _settings.BestEndlessTurn > 0 ? $"INFINITO · RECORDE {_settings.BestEndlessTurn}" : "MODO INFINITO";
+
+            if (firstTime)
             {
-                OpenCivilizationChoice(GameMode.Standard);
+                // Na primeira vez o tutorial ganha o destaque.
+                if (MenuButton(primaryRect, "COMEÇAR PELO TUTORIAL", primary: true))
+                {
+                    StartTutorial();
+                }
+
+                if (MenuButton(leftRect, "JOGAR AGORA"))
+                {
+                    OpenCivilizationChoice(GameMode.Standard);
+                }
+            }
+            else
+            {
+                if (MenuButton(primaryRect, "JOGAR AGORA", primary: true))
+                {
+                    OpenCivilizationChoice(GameMode.Standard);
+                }
+
+                if (MenuButton(leftRect, "TUTORIAL"))
+                {
+                    StartTutorial();
+                }
             }
 
-            if (MenuButton(new Rect(cx - 210f, 628f, 420f, 70f), firstTime ? "TUTORIAL (COMECE AQUI)" : "TUTORIAL", primary: firstTime))
-            {
-                StartTutorial();
-            }
-
-            string record = _settings.BestEndlessTurn > 0 ? $"INFINITO  ·  RECORDE {_settings.BestEndlessTurn}"
-                : _mobileUi ? "MODO INFINITO" : "MODO INFINITO (HARDCORE)";
-
-            if (MenuButton(new Rect(cx + 220f, 628f, 360f, 70f), record))
+            if (MenuButton(rightRect, record))
             {
                 OpenCivilizationChoice(GameMode.Endless);
             }
 
+            // Atalhos: sem caixa pesada, só texto que acende ao passar o mouse.
             string trophies = $"CONQUISTAS {_achievements.UnlockedCount}/{AchievementCatalog.All.Count}";
-#if UNITY_WEBGL
-            // No navegador não há como "sair": o botão SAIR some.
-            string[] labels = { "COMO JOGAR", trophies, "CONFIGURAÇÕES", "FEEDBACK", "APOIE O CRIADOR" };
-            float[] widths = { 170f, 230f, 210f, 160f, 250f };
-#else
-            string[] labels = { "COMO JOGAR", trophies, "CONFIGURAÇÕES", "FEEDBACK", "APOIE O CRIADOR", "SAIR" };
-            float[] widths = { 170f, 230f, 210f, 160f, 250f, 110f };
-#endif
-            float rowWidth = (labels.Length - 1) * 12f;
-            float rowScale = _mobileUi ? 1.3f : 1f; // fonte maior no celular: os botões também crescem
+            string[] shortcuts = { "COMO JOGAR", trophies, "CONFIGURAÇÕES" };
+            float linkHeight = 46f * touch;
+            float linkWidth = 218f * touch;
+            float linkX = cx - (shortcuts.Length * linkWidth + (shortcuts.Length - 1) * 8f) * 0.5f;
+            float linkY = leftRect.yMax + 20f;
 
-            for (int w = 0; w < widths.Length; w++)
+            for (int i = 0; i < shortcuts.Length; i++)
             {
-                widths[w] *= rowScale;
-                rowWidth += widths[w];
-            }
-
-            float x = cx - rowWidth * 0.5f;
-
-            for (int i = 0; i < labels.Length; i++)
-            {
-                if (MenuButton(new Rect(x, 714f, widths[i], _mobileUi ? 62f : 52f), labels[i]))
+                if (MenuButton(new Rect(linkX + i * (linkWidth + 8f), linkY, linkWidth, linkHeight), shortcuts[i], quiet: true))
                 {
                     switch (i)
                     {
                         case 0: _uiScreen = UiScreen.HowToPlay; break;
                         case 1: _uiScreen = UiScreen.Achievements; break;
-                        case 2: GoToSettings(); break;
-                        case 3: _uiScreen = UiScreen.Feedback; break;
-                        case 4: _uiScreen = UiScreen.Support; break;
+                        default: GoToSettings(); break;
+                    }
+                }
+
+                if (i < shortcuts.Length - 1)
+                {
+                    float sx = linkX + (i + 1) * (linkWidth + 8f) - 4f;
+                    _theme.Fill(new Rect(sx - 2f, linkY + linkHeight * 0.5f - 2f, 4f, 4f), new Color(GuiTheme.Bronze.r, GuiTheme.Bronze.g, GuiTheme.Bronze.b, 0.9f));
+                }
+            }
+
+            DrawUpdateBanner(width);
+
+            // Rodapé: dados técnicos à esquerda; Feedback, Apoie e Sair como links pequenos à direita.
+            string seed = _settings.Seed == 0 ? "aleatória" : _settings.Seed.ToString();
+            var footer = new GUIContent($"v{Application.version}   ·   Dificuldade: {DifficultyPresets.Name(_settings.Difficulty)}   ·   Semente: {seed}");
+            // Com folhagem, as moitas ocupam os cantos de baixo: o rodapé fica um pouco mais para dentro.
+            float footerInset = GuiTheme.FoliageEnabled ? 235f * scale : 0f;
+            _theme.ShadowText(new Rect(28f + footerInset, height - 46f, 860f, 30f), footer.text, _theme.Label, GuiTheme.LinkDim);
+
+            string[] extras = { "FEEDBACK", "APOIE O CRIADOR", "SAIR" };
+            float[] extraWidths = { 130f, 190f, 90f };
+            int count = extras.Length;
+#if UNITY_WEBGL
+            count--; // no navegador não há como "sair"
+#endif
+            float extraHeight = 40f * touch;
+            float x = width - 22f - footerInset;
+
+            for (int i = count - 1; i >= 0; i--)
+            {
+                float w = extraWidths[i] * touch;
+                x -= w;
+
+                if (MenuButton(new Rect(x, height - extraHeight - 18f, w, extraHeight), extras[i], quiet: true))
+                {
+                    switch (i)
+                    {
+                        case 0: _uiScreen = UiScreen.Feedback; break;
+                        case 1: _uiScreen = UiScreen.Support; break;
                         default:
 #if !UNITY_WEBGL
                             Application.Quit();
@@ -392,16 +542,8 @@ namespace SovereignOfAshes.Presentation
                     }
                 }
 
-                x += widths[i] + 12f;
+                x -= 4f;
             }
-
-            DrawUpdateBanner(width);
-
-            string seed = _settings.Seed == 0 ? "aleatória" : _settings.Seed.ToString();
-            _theme.ShadowText(new Rect(0f, height - 92f, width, 26f),
-                $"v{Application.version}     ·     Dificuldade: {DifficultyPresets.Name(_settings.Difficulty)}     ·     Semente: {seed}", _theme.Centered, GuiTheme.TextDim);
-            _theme.ShadowText(new Rect(0f, height - 62f, width, 26f),
-                "Dentro da partida:  Esc pausa   ·   G abre o Grimório   ·   passe o mouse numa carta para ampliá-la", _theme.Centered, GuiTheme.TextDim);
         }
 
         private float _copiedUntil;
@@ -525,7 +667,7 @@ namespace SovereignOfAshes.Presentation
                 { "Invasores", "Eles entram pelo setor de mesmo número no anel seguinte (os números ficam na borda do tabuleiro). Ao chegar ao Santuário Interno, atacam o Núcleo todo turno. Cartas de ataque e a sua civilização os derrubam; cada um destruído rende Fé." },
                 { "Razão e heresia", "Se a Razão da civilização chegar ao máximo, ela vira herege e passa a atacar o Núcleo. Cartas como o Sermão a reduzem." },
                 { "Modo infinito", "No botão MODO INFINITO as ondas nunca acabam: chegam hordas cada vez maiores e mais fortes, com a dificuldade Difícil fixa. Não existe vitória; o objetivo é bater o seu recorde de turnos." },
-                { "Civilizações e anéis", "Antes do pacto você escolhe sua civilização: Filhos da Cinza, Forjadores do Abismo, Flagelantes do Eclipse ou Eremitas do Tempo, cada uma com vantagem e preço. Durante a partida, a Intervenção Divina (painel ao lado do tabuleiro) gasta Fé para girar um anel 1 casa ou congelá-lo (ele ignora a próxima rotação): 1 por turno." },
+                { "Civilizações e anéis", "O tabuleiro tem três anéis: os Ermos (fora, terra rachada: de onde vêm os invasores), a Civilização (no meio, a vila onde vivem as civilizações) e o Santuário (dentro, o piso do templo: o último refúgio antes do Núcleo). Antes do pacto você escolhe sua civilização: Filhos da Cinza, Forjadores do Abismo, Flagelantes do Eclipse ou Eremitas do Tempo, cada uma com vantagem e preço. Durante a partida, a Intervenção Divina (painel ao lado do tabuleiro) gasta Fé para girar um anel 1 casa ou congelá-lo (ele ignora a próxima rotação): 1 por turno." },
                 { "Oferendas e Pactos", "Antes de cada partida você escolhe um Pacto: uma regra especial com vantagem e preço. Durante a partida, a cada 3 turnos surge uma Oferenda Divina: escolha 1 de 3 cartas para o baralho (ou recuse e ganhe Fé). Cartas como Giro Divino giram um anel inteiro e reposicionam os invasores." },
                 { "Novos invasores", "Cada invasor novo pede uma resposta: o Profanador destrói o elemento do setor; o Guardião reduz cada golpe em 2; o Corredor ignora barreiras; o Necroapóstolo cura o anel; o Flagelo explode ao morrer. No turno 10 vem um chefe sorteado (Inquisidor, Profeta do Tempo ou Colosso Carmesim) e, no 15, o Rei Herege: derrube-o antes que ele alcance o Núcleo." },
                 { "Painéis", "Arraste a barrinha com três pontos no alto de um painel (Civilizações, Crônica ou Intervenção) para mudá-lo de lugar. Toque duplo na barrinha devolve o painel ao lugar padrão. A posição fica salva." },
@@ -571,6 +713,130 @@ namespace SovereignOfAshes.Presentation
             if (MenuButton(new Rect(panel.center.x - 130f, panel.yMax - 84f, 260f, MenuButtonHeight), "VOLTAR"))
             {
                 _uiScreen = UiScreen.Menu;
+            }
+        }
+
+        // A paleta precisa estar pronta antes de o tabuleiro e o tema serem criados (por isso lê as preferências direto).
+        private static void ApplyStoredPalette()
+        {
+            string[] args = Environment.GetCommandLineArgs();
+
+            if (Array.IndexOf(args, "-sovereign-ember") >= 0)
+            {
+                GuiTheme.SetPalette(PaletteKind.Ember);
+                return;
+            }
+
+            bool capture = SovereignCaptureHarness.ReadDirectory(args) != null;
+            ISettingsStore store = capture ? (ISettingsStore)new InMemorySettingsStore() : new PlayerPrefsSettingsStore();
+            GameSettings stored = GameSettings.Parse(store.Load());
+            GuiTheme.SetPalette(stored.ColorTheme == 1 ? PaletteKind.Ember : PaletteKind.Emerald);
+            GuiTheme.FoliageEnabled = stored.Foliage;
+        }
+
+        private void DrawInterface(float width, float height)
+        {
+            var panel = new Rect((width - 1080f) * 0.5f, 30f, 1080f, Mathf.Min(height - 60f, 960f));
+            _theme.Panel(panel);
+            _theme.ShadowText(new Rect(panel.x, panel.y + 16f, panel.width, 44f), "Interface e controles", _theme.Heading, GuiTheme.Gold);
+            _theme.Divider(panel.x + 60f, panel.y + 66f, panel.width - 120f);
+
+            float labelX = panel.x + 60f;
+            float controlX = panel.x + 420f;
+            float y = panel.y + 90f;
+
+            // Tamanho da interface durante a partida.
+            GUI.Label(new Rect(labelX, y + 10f, 340f, 30f), "Tamanho na partida", _theme.Title);
+            string[] sizeNames = { "Menor", "Pequena", "Normal", "Grande" };
+
+            for (int i = 0; i < sizeNames.Length; i++)
+            {
+                if (OptionButton(new Rect(controlX + i * 150f, y, 140f, 44f), sizeNames[i], _settings.UiScaleIndex == i))
+                {
+                    _settings.UiScaleIndex = i;
+                    SaveSettings();
+                }
+            }
+
+            GUI.Label(new Rect(controlX, y + 48f, 620f, 24f), "Vale para a tela de jogo. Menor deixa tudo mais discreto e abre espaço no tabuleiro.", HintStyle);
+            y += 78f;
+
+            // Cores do jogo: a troca é imediata.
+            GUI.Label(new Rect(labelX, y + 10f, 340f, 30f), "Cores do jogo", _theme.Title);
+
+            if (OptionButton(new Rect(controlX, y, 220f, 44f), "Esmeralda (verde)", _settings.ColorTheme == 0))
+            {
+                _settings.ColorTheme = 0;
+                SaveSettings();
+                _pendingColorTheme = 0;
+            }
+
+            if (OptionButton(new Rect(controlX + 230f, y, 220f, 44f), "Brasa (dourado)", _settings.ColorTheme == 1))
+            {
+                _settings.ColorTheme = 1;
+                SaveSettings();
+                _pendingColorTheme = 1;
+            }
+
+            GUI.Label(new Rect(controlX, y + 48f, 620f, 24f), "Troca na hora. Esmeralda é o visual novo; Brasa é o dourado de antes.", HintStyle);
+            y += 78f;
+
+            // Folhagem decorativa.
+            GUI.Label(new Rect(labelX, y + 10f, 340f, 30f), "Folhagem", _theme.Title);
+
+            if (OptionButton(new Rect(controlX, y, 220f, 44f), "Ligada", _settings.Foliage))
+            {
+                _settings.Foliage = true;
+                GuiTheme.FoliageEnabled = true;
+                SaveSettings();
+            }
+
+            if (OptionButton(new Rect(controlX + 230f, y, 220f, 44f), "Desligada", !_settings.Foliage))
+            {
+                _settings.Foliage = false;
+                GuiTheme.FoliageEnabled = false;
+                SaveSettings();
+            }
+
+            GUI.Label(new Rect(controlX, y + 48f, 620f, 24f), "Vinhas, galhos e folhas nos painéis, no menu e em volta do tabuleiro.", HintStyle);
+            y += 78f;
+
+            // Cada elemento da tela tem tamanho, visibilidade e opacidade próprios (tela à parte, com prévia).
+            GUI.Label(new Rect(labelX, y + 10f, 340f, 30f), "Elementos da tela", _theme.Title);
+
+            if (MenuButton(new Rect(controlX, y, 430f, 52f), "TAMANHO E VISIBILIDADE...", primary: true))
+            {
+                _uiScreen = UiScreen.HudParts;
+            }
+
+            var elementsHint = new GUIContent("Para cada painel, botão e texto da partida: menor, maior, discreto (transparente) ou oculto. " +
+                "Inclui o botão ENCERRAR TURNO, as cartas, a legenda dos anéis e a faixa de turno.");
+            GUI.Label(new Rect(controlX, y + 58f, 640f, HintStyle.CalcHeight(elementsHint, 640f)), elementsHint, HintStyle);
+            y += 58f + HintStyle.CalcHeight(elementsHint, 640f) + 22f;
+
+            if (MenuButton(new Rect(controlX, y, 230f, 48f), "TELA COMPLETA"))
+            {
+                _settings.HiddenElements = 0;
+                _settings.UiScaleIndex = 2;
+                _settings.ResetPartLayout();
+                SaveSettings();
+            }
+
+            if (MenuButton(new Rect(controlX + 250f, y, 380f, 48f), "TELA SIMPLES (RECOMENDADA)"))
+            {
+                _settings.HiddenElements = SovereignOfAshes.Session.GameSettings.SimpleHud;
+                _settings.UiScaleIndex = 2;
+                _settings.ResetPartLayout();
+                SaveSettings();
+            }
+
+            y += 60f;
+            var note = new GUIContent("Mesmo com os botões ocultos: Esc pausa e G abre o Grimório. Cada painel também pode ser arrastado pela barrinha de três pontos no alto dele, e o botão − recolhe o painel. Esconder um elemento não desliga a regra do jogo, só some com o desenho.");
+            GUI.Label(new Rect(labelX, y, panel.width - 120f, HintStyle.CalcHeight(note, panel.width - 120f)), note, HintStyle);
+
+            if (MenuButton(new Rect(panel.center.x - 130f, panel.yMax - 76f, 260f, MenuButtonHeight), "VOLTAR"))
+            {
+                _uiScreen = UiScreen.Settings;
             }
         }
 
@@ -686,6 +952,11 @@ namespace SovereignOfAshes.Presentation
                 ? "Dificuldade e semente valem a partir da próxima partida."
                 : "As configurações são salvas automaticamente.";
             _theme.ShadowText(new Rect(panel.x, y, panel.width, 26f), note, _theme.Centered, GuiTheme.TextDim);
+
+            if (MenuButton(new Rect(panel.x + 420f, panel.yMax - 90f, 330f, MenuButtonHeight), "INTERFACE E CONTROLES"))
+            {
+                _uiScreen = UiScreen.Interface;
+            }
 
             if (MenuButton(new Rect(panel.x + 60f, panel.yMax - 90f, 340f, MenuButtonHeight), "RESTAURAR PADRÕES"))
             {

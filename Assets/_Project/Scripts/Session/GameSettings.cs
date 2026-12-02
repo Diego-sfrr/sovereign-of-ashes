@@ -32,6 +32,46 @@ namespace SovereignOfAshes.Session
     }
 
     /// <summary>
+    /// Elementos da tela de jogo que o jogador pode deixar menores, maiores, discretos (translúcidos) ou ocultos
+    /// em Configurações &gt; Interface e controles.
+    /// </summary>
+    public enum HudPart
+    {
+        /// <summary>Painel da esquerda (civilizações e invasores).</summary>
+        Civilizations = 0,
+
+        /// <summary>Painel da direita (Crônica).</summary>
+        Chronicle = 1,
+
+        /// <summary>Painel da Intervenção Divina.</summary>
+        Intervention = 2,
+
+        /// <summary>Legenda dos anéis ao lado do tabuleiro.</summary>
+        Legend = 3,
+
+        /// <summary>Faixa "TURNO N" que cruza a tela a cada turno.</summary>
+        TurnBanner = 4,
+
+        /// <summary>Linha de texto de ajuda logo acima da mão ("Escolha uma carta...").</summary>
+        Hints = 5,
+
+        /// <summary>Painel de dica guiada (aparece no alto da tela quando uma mecânica surge pela primeira vez).</summary>
+        Tips = 6,
+
+        /// <summary>Aviso de conquista desbloqueada.</summary>
+        Toasts = 7,
+
+        /// <summary>Botões do alto da tela (Mais info, Pausa e Grimório).</summary>
+        TopButtons = 8,
+
+        /// <summary>Cartas da mão.</summary>
+        Hand = 9,
+
+        /// <summary>Botão ENCERRAR TURNO.</summary>
+        EndTurn = 10
+    }
+
+    /// <summary>
     /// Modo de jogo.
     /// </summary>
     public enum GameMode
@@ -59,6 +99,166 @@ namespace SovereignOfAshes.Session
 
         /// <summary>Máscara de bits dos painéis recolhidos na partida (a interface decide o significado de cada bit). Salva.</summary>
         public int PanelsCollapsed { get; set; }
+
+        /// <summary>Elementos do HUD que o jogador pode ocultar (máscara de bits de <see cref="HiddenElements"/>).</summary>
+        public const int HideCivilizations = 1, HideChronicle = 2, HideIntervention = 4, HideHints = 8,
+            HidePauseButton = 16, HideGrimoireButton = 32, HidePiles = 64, HideCommandments = 128,
+            HideLegend = 256, HideTurnBanner = 512, HideToasts = 1024;
+
+        /// <summary>Bits de <see cref="HiddenElements"/> que existem desde a primeira versão do HUD simples.</summary>
+        public const int ClassicHideMask = 255;
+
+        /// <summary>Todos os bits de ocultar que existem hoje.</summary>
+        public const int AllHideMask = 2047;
+
+        /// <summary>
+        /// HUD simples (padrão): só o essencial na tela. Crônica e Mandamentos ficam ocultos e as pilhas viram um resumo;
+        /// a Intervenção aparece recolhida a partir do turno 2.
+        /// </summary>
+        public const int SimpleHud = HideChronicle | HidePiles | HideCommandments;
+
+        private static readonly float[] UiScaleFactors = { 0.75f, 0.9f, 1f, 1.15f };
+
+        private int _uiScaleIndex = 2;
+
+        /// <summary>Tamanho da interface durante a partida: 0 = menor, 1 = pequena, 2 = normal, 3 = grande. Salvo.</summary>
+        public int UiScaleIndex
+        {
+            get => _uiScaleIndex;
+            set => _uiScaleIndex = Math.Max(0, Math.Min(UiScaleFactors.Length - 1, value));
+        }
+
+        /// <summary>Multiplicador do tamanho da interface na partida (0,75 a 1,15).</summary>
+        public float UiScale => UiScaleFactors[_uiScaleIndex];
+
+        /// <summary>Folhagem decorativa (vinhas, galhos e folhas nos painéis, no menu e no tabuleiro). Salvo.</summary>
+        public bool Foliage { get; set; } = true;
+
+        /// <summary>Cores do jogo: 0 = Esmeralda (padrão, mais verde), 1 = Brasa (as cores originais, douradas). Salvo.</summary>
+        public int ColorTheme { get; set; }
+
+        /// <summary>Dicas curtas no momento em que cada mecânica aparece pela primeira vez. Salvo.</summary>
+        public bool GuidedTips { get; set; } = true;
+
+        /// <summary>Máscara das dicas guiadas já vistas (uma por bit). Salvo.</summary>
+        public int TipsSeen { get; set; }
+
+        /// <summary>Quantas partidas de verdade (fora do tutorial) o jogador já começou. Salvo.</summary>
+        public int GamesStarted { get; set; }
+
+        /// <summary>Máscara dos elementos do HUD ocultos pelo jogador (<c>Hide*</c>). Salvo.</summary>
+        public int HiddenElements { get; set; } = SimpleHud;
+
+        /// <summary>Quantos elementos (<see cref="HudPart"/>) têm tamanho e visibilidade ajustáveis.</summary>
+        public const int HudPartCount = 11;
+
+        /// <summary>Menor tamanho de um elemento, em porcentagem.</summary>
+        public const int MinPartScale = 60;
+
+        /// <summary>Maior tamanho de um elemento, em porcentagem.</summary>
+        public const int MaxPartScale = 140;
+
+        /// <summary>Passo de ajuste do tamanho, em porcentagem.</summary>
+        public const int PartScaleStep = 10;
+
+        /// <summary>Opacidade de um elemento no modo discreto.</summary>
+        public const float DimAlpha = 0.42f;
+
+        private readonly int[] _partScale = NewPartScales();
+
+        private int _dimmedParts;
+
+        private static int[] NewPartScales()
+        {
+            var scales = new int[HudPartCount];
+
+            for (int i = 0; i < scales.Length; i++)
+            {
+                scales[i] = 100;
+            }
+
+            return scales;
+        }
+
+        /// <summary>Tamanho de um elemento da tela, em porcentagem (100 = normal). Salvo.</summary>
+        /// <param name="part">Elemento.</param>
+        /// <returns>Valor entre <see cref="MinPartScale"/> e <see cref="MaxPartScale"/>.</returns>
+        public int GetPartScale(HudPart part) => IsValidPart(part) ? _partScale[(int)part] : 100;
+
+        /// <summary>Multiplicador de tamanho de um elemento (1 = normal).</summary>
+        /// <param name="part">Elemento.</param>
+        /// <returns>Fator entre 0,6 e 1,4.</returns>
+        public float GetPartScaleFactor(HudPart part) => GetPartScale(part) / 100f;
+
+        /// <summary>Define o tamanho de um elemento; o valor é arredondado ao passo e mantido dentro dos limites.</summary>
+        /// <param name="part">Elemento.</param>
+        /// <param name="percent">Porcentagem desejada.</param>
+        public void SetPartScale(HudPart part, int percent)
+        {
+            if (!IsValidPart(part))
+            {
+                return;
+            }
+
+            int snapped = (int)Math.Round(percent / (double)PartScaleStep) * PartScaleStep;
+            _partScale[(int)part] = Math.Max(MinPartScale, Math.Min(MaxPartScale, snapped));
+        }
+
+        /// <summary>Máscara dos elementos no modo discreto (bit <c>1 &lt;&lt; (int)HudPart</c>). Salvo.</summary>
+        public int DimmedParts
+        {
+            get => _dimmedParts;
+            set => _dimmedParts = Math.Max(0, value) & ((1 << HudPartCount) - 1);
+        }
+
+        /// <summary>Se o elemento está no modo discreto (translúcido).</summary>
+        /// <param name="part">Elemento.</param>
+        /// <returns><c>true</c> se estiver discreto.</returns>
+        public bool IsPartDimmed(HudPart part) => IsValidPart(part) && (_dimmedParts & (1 << (int)part)) != 0;
+
+        /// <summary>Liga ou desliga o modo discreto de um elemento.</summary>
+        /// <param name="part">Elemento.</param>
+        /// <param name="dimmed">Se deve ficar discreto.</param>
+        public void SetPartDimmed(HudPart part, bool dimmed)
+        {
+            if (!IsValidPart(part))
+            {
+                return;
+            }
+
+            int bit = 1 << (int)part;
+            _dimmedParts = dimmed ? _dimmedParts | bit : _dimmedParts & ~bit;
+        }
+
+        /// <summary>Devolve todos os elementos ao tamanho normal e à opacidade total (não mexe em quais estão ocultos).</summary>
+        public void ResetPartLayout()
+        {
+            for (int i = 0; i < _partScale.Length; i++)
+            {
+                _partScale[i] = 100;
+            }
+
+            _dimmedParts = 0;
+        }
+
+        /// <summary>Se algum elemento está com tamanho diferente do normal ou no modo discreto.</summary>
+        public bool HasCustomPartLayout
+        {
+            get
+            {
+                for (int i = 0; i < _partScale.Length; i++)
+                {
+                    if (_partScale[i] != 100)
+                    {
+                        return true;
+                    }
+                }
+
+                return _dimmedParts != 0;
+            }
+        }
+
+        private static bool IsValidPart(HudPart part) => (int)part >= 0 && (int)part < HudPartCount;
 
         /// <summary>Quantos painéis do HUD podem mudar de lugar (Civilizações, Crônica e Intervenção).</summary>
         public const int MovablePanels = 3;
@@ -166,10 +366,19 @@ namespace SovereignOfAshes.Session
                 SfxVolume = SfxVolume,
                 PanelsCollapsed = PanelsCollapsed,
                 TutorialDone = TutorialDone,
+                UiScaleIndex = UiScaleIndex,
+                HiddenElements = HiddenElements,
+                GuidedTips = GuidedTips,
+                ColorTheme = ColorTheme,
+                Foliage = Foliage,
+                TipsSeen = TipsSeen,
+                GamesStarted = GamesStarted,
                 BestEndlessTurn = BestEndlessTurn
             };
 
             Array.Copy(_panelOffsets, copy._panelOffsets, _panelOffsets.Length);
+            Array.Copy(_partScale, copy._partScale, _partScale.Length);
+            copy._dimmedParts = _dimmedParts;
             return copy;
         }
 
@@ -189,10 +398,24 @@ namespace SovereignOfAshes.Session
             text.Append(";sfx=").Append(SfxVolume.ToString(CultureInfo.InvariantCulture));
             text.Append(";panels=").Append(PanelsCollapsed.ToString(CultureInfo.InvariantCulture));
             text.Append(";tutorial=").Append(TutorialDone ? 1 : 0);
+            text.Append(";uis=").Append(UiScaleIndex.ToString(CultureInfo.InvariantCulture));
+            text.Append(";hid=").Append(HiddenElements.ToString(CultureInfo.InvariantCulture));
+            text.Append(";tips=").Append(GuidedTips ? 1 : 0);
+            text.Append(";col=").Append(ColorTheme.ToString(CultureInfo.InvariantCulture));
+            text.Append(";fol=").Append(Foliage ? 1 : 0);
+            text.Append(";seen=").Append(TipsSeen.ToString(CultureInfo.InvariantCulture));
+            text.Append(";games=").Append(GamesStarted.ToString(CultureInfo.InvariantCulture));
 
             for (int i = 0; i < _panelOffsets.Length; i++)
             {
                 text.Append(";po").Append(i).Append('=').Append(_panelOffsets[i].ToString(CultureInfo.InvariantCulture));
+            }
+
+            text.Append(";dim=").Append(DimmedParts.ToString(CultureInfo.InvariantCulture));
+
+            for (int i = 0; i < _partScale.Length; i++)
+            {
+                text.Append(";ps").Append(i).Append('=').Append(_partScale[i].ToString(CultureInfo.InvariantCulture));
             }
 
             return text.ToString();
@@ -267,7 +490,39 @@ namespace SovereignOfAshes.Session
                     case "tutorial":
                         settings.TutorialDone = number != 0;
                         break;
+                    case "uis":
+                        settings.UiScaleIndex = number;
+                        break;
+                    case "hid":
+                        settings.HiddenElements = Math.Max(0, number) & AllHideMask;
+                        break;
+                    case "tips":
+                        settings.GuidedTips = number != 0;
+                        break;
+                    case "col":
+                        settings.ColorTheme = Math.Max(0, Math.Min(1, number));
+                        break;
+                    case "fol":
+                        settings.Foliage = number != 0;
+                        break;
+                    case "dim":
+                        settings.DimmedParts = number;
+                        break;
+                    case "seen":
+                        settings.TipsSeen = Math.Max(0, number);
+                        break;
+                    case "games":
+                        settings.GamesStarted = Math.Max(0, Math.Min(1000000, number));
+                        break;
                     default:
+                        // ps0, ps1...: tamanho de cada elemento da tela (índice de HudPart).
+                        if (key.Length >= 3 && key.StartsWith("ps") &&
+                            int.TryParse(key.Substring(2), NumberStyles.None, CultureInfo.InvariantCulture, out int partIndex))
+                        {
+                            settings.SetPartScale((HudPart)partIndex, number);
+                            break;
+                        }
+
                         // po0..po5: deslocamento dos painéis (x e y de cada um).
                         if (key.Length == 3 && key.StartsWith("po") && key[2] >= '0' && key[2] <= '5')
                         {

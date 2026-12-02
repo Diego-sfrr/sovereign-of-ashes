@@ -97,9 +97,27 @@ namespace SovereignOfAshes.Presentation
             _view.ShowScreenForCapture("support");
             yield return new WaitForSeconds(0.4f);
             yield return Capture("m8-apoio");
+            _view.ShowScreenForCapture("interface");
+            yield return new WaitForSeconds(0.4f);
+            yield return Capture("m11-interface");
+            _view.ApplyPartDemoForCapture(true);
+            _view.ShowScreenForCapture("parts");
+            yield return new WaitForSeconds(0.4f);
+            yield return Capture("m13-elementos");
+            _view.ApplyPartDemoForCapture(false);
             _view.ShowScreenForCapture("feedback");
             yield return new WaitForSeconds(0.4f);
             yield return Capture("m9-feedback");
+
+            // Faixa de atualização em cada etapa (nada é baixado: só o desenho da faixa).
+            foreach (string state in new[] { "idle", "downloading", "ready", "failed", "permission" })
+            {
+                _view.ShowUpdateForCapture(state);
+                yield return new WaitForSeconds(0.4f);
+                yield return Capture("m15-atualizacao-" + state);
+            }
+
+            _view.ClearUpdateForCapture();
             _view.ShowScreenForCapture("menu");
 
             if (Array.IndexOf(Environment.GetCommandLineArgs(), "-sovereign-tutorial") >= 0)
@@ -107,7 +125,7 @@ namespace SovereignOfAshes.Presentation
                 _view.StartTutorialForCapture();
                 yield return new WaitForSeconds(2.5f);
 
-                foreach (int step in new[] { 0, 1, 2, 3, 4, 5, 6, 7, 8 })
+                foreach (int step in new[] { 0, 1, 2, 3, 4, 5, 6 })
                 {
                     _view.SetTutorialStepForCapture(step);
                     yield return new WaitForSeconds(0.5f);
@@ -129,6 +147,12 @@ namespace SovereignOfAshes.Presentation
 
             yield return Capture("01-inicio");
 
+            // Dica guiada (aparece uma única vez, no momento em que a mecânica surge).
+            _view.ForceTipForCapture(1);
+            yield return new WaitForSeconds(0.4f);
+            yield return Capture("m12-dica-guiada");
+            _view.DismissTipForCapture();
+
             // Painéis em outros lugares (o jogador arrasta pela barrinha do alto).
             _view.MovePanelForCapture(0, 520, 60);
             _view.MovePanelForCapture(1, -420, 200);
@@ -141,6 +165,15 @@ namespace SovereignOfAshes.Presentation
             _view.ShowToastForCapture("victory");
             yield return new WaitForSeconds(1.0f);
             yield return Capture("m6-aviso-conquista");
+
+            // Elementos da tela com tamanho e opacidade ajustados (o jogador escolhe em Interface e controles).
+            _view.ApplyPartDemoForCapture(true);
+            _view.ReplayBannerForCapture();
+            _view.ShowToastForCapture("victory");
+            yield return new WaitForSeconds(0.8f);
+            yield return Capture("m14-elementos-ajustados");
+            _view.ApplyPartDemoForCapture(false);
+            yield return new WaitForSeconds(1.2f);
 
             GameSession session = _view != null ? _view.Session : null;
 

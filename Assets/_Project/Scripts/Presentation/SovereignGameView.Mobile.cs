@@ -69,6 +69,19 @@ namespace SovereignOfAshes.Presentation
         /// <summary>Zoom da interface no celular, conforme a tela (telas de texto longo precisam de mais altura).</summary>
         private float MobileZoom()
         {
+            return MobileBaseZoom();
+        }
+
+        /// <summary>Zoom final: o da tela (celular) vezes o tamanho escolhido pelo jogador, só durante a partida.</summary>
+        private float CurrentUiZoom()
+        {
+            float zoom = _mobileUi ? MobileBaseZoom() : 1f;
+            bool inGame = _session != null && !IsMenuScreen;
+            return inGame ? zoom * _settings.UiScale : zoom;
+        }
+
+        private float MobileBaseZoom()
+        {
             if (_session != null && !IsMenuScreen)
             {
                 return 1.3f;
@@ -78,6 +91,7 @@ namespace SovereignOfAshes.Presentation
             {
                 case UiScreen.HowToPlay:
                 case UiScreen.Settings:
+                case UiScreen.HudParts:
                     return 1.05f;
                 case UiScreen.Civilization:
                 case UiScreen.Covenant:

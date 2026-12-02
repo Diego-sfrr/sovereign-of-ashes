@@ -38,7 +38,7 @@ namespace SovereignOfAshes.Presentation
         private float HandAreaHeight => _mobileUi ? 232f : 290f;
 
         /// <summary>Escala em que as cartas da mão são desenhadas (o layout interno da carta é sempre 178x240).</summary>
-        private float HandCardScale => _mobileUi ? 0.74f : 1f;
+        private float HandCardScale => (_mobileUi ? 0.74f : 1f) * PartScale(SovereignOfAshes.Session.HudPart.Hand);
 
         private float HandCardWidth => CardWidth * HandCardScale;
         private float HandCardHeight => CardHeight * HandCardScale;
@@ -48,10 +48,10 @@ namespace SovereignOfAshes.Presentation
         private const int LogLines = 24;
         private const float BannerDuration = 1.7f;
 
-        private static readonly Color InnerRingTint = new Color(1.00f, 0.86f, 0.62f);
-        private static readonly Color MiddleRingTint = new Color(0.62f, 0.86f, 0.86f);
-        private static readonly Color OuterRingTint = new Color(0.95f, 0.62f, 0.56f);
-        private static readonly Color TargetTint = new Color(1f, 0.85f, 0.4f);
+        private static Color InnerRingTint => GuiTheme.InnerRingTint;
+        private static Color MiddleRingTint => GuiTheme.MiddleRingTint;
+        private static Color OuterRingTint => GuiTheme.OuterRingTint;
+        private static Color TargetTint => GuiTheme.TargetTint;
 
         [Header("Câmera")]
         [SerializeField] private float _cameraSize = 6.9f;
@@ -156,6 +156,7 @@ namespace SovereignOfAshes.Presentation
             float t0 = Time.realtimeSinceStartup;
             _bootstrapper = GetComponent<SovereignBootstrapper>();
             DetectMobileUi();
+            ApplyStoredPalette();
             _bootstrapper.SessionCreated += Bind;
             _bootstrapper.SessionClosed += OnSessionClosed;
             _art = new ArtLibrary();
@@ -191,9 +192,9 @@ namespace SovereignOfAshes.Presentation
         {
             var rings = new[]
             {
-                art.CreateTerrain(32, new Color(0.30f, 0.20f, 0.08f), new Color(0.48f, 0.34f, 0.14f), new Color(0.66f, 0.50f, 0.22f), 11),
-                art.CreateTerrain(32, new Color(0.08f, 0.17f, 0.18f), new Color(0.14f, 0.28f, 0.28f), new Color(0.22f, 0.40f, 0.36f), 23),
-                art.CreateTerrain(32, new Color(0.20f, 0.07f, 0.07f), new Color(0.33f, 0.12f, 0.10f), new Color(0.46f, 0.20f, 0.14f), 37)
+                art.CreateZoneTerrain(0, 64, GuiTheme.RingColors(0).Dark, GuiTheme.RingColors(0).Mid, GuiTheme.RingColors(0).Light, 11),
+                art.CreateZoneTerrain(1, 64, GuiTheme.RingColors(1).Dark, GuiTheme.RingColors(1).Mid, GuiTheme.RingColors(1).Light, 23),
+                art.CreateZoneTerrain(2, 64, GuiTheme.RingColors(2).Dark, GuiTheme.RingColors(2).Mid, GuiTheme.RingColors(2).Light, 37)
             };
 
             // Fundo pintado (Resources/UI/backdrop); sem ele, o degradê roxo de antes.
@@ -214,6 +215,7 @@ namespace SovereignOfAshes.Presentation
 
             _layout = new BoardLayout(_session.Board.SectorsPerRing, _session.Board.Rings.Count);
             _board = new BoardRenderer(_layout, transform, _skin);
+            _board.SetBackdropTint(GuiTheme.BoardBackdropTint);
 
             int ringCount = _session.Board.Rings.Count;
             _visualOffsets = new float[ringCount];
@@ -296,6 +298,7 @@ namespace SovereignOfAshes.Presentation
         private void Update()
         {
             TrackPerformance();
+            TickUpdate();
             if (_session == null || _board == null)
             {
                 return;
@@ -499,7 +502,11 @@ namespace SovereignOfAshes.Presentation
             }
 
             float health = (float)_session.DivineCore.CurrentHealth / _session.DivineCore.MaxHealth;
-            Color core = Color.Lerp(new Color(0.5f, 0.06f, 0.05f), new Color(0.95f, 0.75f, 0.3f), health);
+            var critical = new Color(0.55f, 0.07f, 0.06f);
+            var warning = new Color(0.90f, 0.52f, 0.10f);
+            Color core = health < 0.5f
+                ? Color.Lerp(critical, warning, health * 2f)
+                : Color.Lerp(warning, GuiTheme.CoreHealthy, (health - 0.5f) * 2f);
             core = Color.Lerp(core, Color.white, 0.12f * pulse);
             core.a = 1f;
             _board.SetCoreColor(core);
@@ -525,13 +532,19 @@ namespace SovereignOfAshes.Presentation
                 Debug.Log($"[Inicio] primeiro quadro da interface em {Time.realtimeSinceStartup:F2}s");
             }
 
+            if (_pendingColorTheme >= 0)
+            {
+                ApplyColorThemeNow(_pendingColorTheme);
+                _pendingColorTheme = -1;
+            }
+
             if (_theme == null)
             {
                 _theme = new GuiTheme();
             }
 
             // No celular a interface é ampliada: o zoom depende da tela (menus longos precisam de mais altura).
-            _uiZoom = _mobileUi ? MobileZoom() : 1f;
+            _uiZoom = CurrentUiZoom();
             float height = ReferenceHeight / _uiZoom;
             _guiScale = Screen.height / height;
             GUI.matrix = Matrix4x4.TRS(Vector3.zero, Quaternion.identity, new Vector3(_guiScale, _guiScale, 1f));
@@ -551,20 +564,47 @@ namespace SovereignOfAshes.Presentation
             _puffs.Draw(WorldToGui, _theme.White);
 
             DrawTopBar(width);
+            DrawGameFoliage(width);
             float panelHeight = height - TopBarHeight - HandAreaHeight - 20f;
             _panelsLocked = _uiScreen != UiScreen.Playing || _showGrimoire || ShouldShowOffer
                 || _session.Turns.State == TurnState.GameOver || _gameOverPreview.HasValue;
 
             // Painéis que o jogador pode arrastar para onde quiser (a barrinha fica no alto de cada um).
-            var leftBasis = new Rect(14f, TopBarHeight + 12f + HandleHeight, SidePanelWidth, panelHeight - HandleHeight);
-            Rect left = PlacePanel(PanelIdLeft, leftBasis, width, height);
-            DrawPanelHandle(PanelIdLeft, leftBasis, left);
-            DrawLeftPanel(left);
+            float sideTop = TopBarHeight + 12f + HandleHeight;
+            var leftBasis = new Rect(14f, sideTop, SidePanelWidth,
+                FitPanelHeight(SovereignOfAshes.Session.HudPart.Civilizations, sideTop, panelHeight - HandleHeight, height));
+            Rect left = PlacePanel(PanelIdLeft, leftBasis, width, height, SovereignOfAshes.Session.HudPart.Civilizations, leftBasis.position);
 
-            var rightBasis = new Rect(width - SidePanelWidth - 14f, TopBarHeight + 12f + HandleHeight, SidePanelWidth, panelHeight - HandleHeight);
-            Rect right = PlacePanel(PanelIdRight, rightBasis, width, height);
-            DrawPanelHandle(PanelIdRight, rightBasis, right);
-            DrawRightPanel(right);
+            if (Hidden(SovereignOfAshes.Session.GameSettings.HideCivilizations))
+            {
+                _panelRects[PanelIdLeft] = Rect.zero;
+            }
+            else
+            {
+                PartScope leftScope = BeginPart(SovereignOfAshes.Session.HudPart.Civilizations, leftBasis.position);
+                DrawPanelHandle(PanelIdLeft, leftBasis, left);
+                DrawLeftPanel(left);
+                EndPart(leftScope);
+            }
+
+            var rightBasis = new Rect(width - SidePanelWidth - 14f, sideTop, SidePanelWidth,
+                FitPanelHeight(SovereignOfAshes.Session.HudPart.Chronicle, sideTop, panelHeight - HandleHeight, height));
+            var rightAnchor = new Vector2(rightBasis.xMax, rightBasis.y);
+            Rect right = PlacePanel(PanelIdRight, rightBasis, width, height, SovereignOfAshes.Session.HudPart.Chronicle, rightAnchor);
+
+            if (Hidden(SovereignOfAshes.Session.GameSettings.HideChronicle))
+            {
+                _panelRects[PanelIdRight] = Rect.zero;
+            }
+            else
+            {
+                PartScope rightScope = BeginPart(SovereignOfAshes.Session.HudPart.Chronicle, rightAnchor);
+                DrawPanelHandle(PanelIdRight, rightBasis, right);
+                DrawRightPanel(right);
+                EndPart(rightScope);
+            }
+
+            DrawRingLegend(width);
             DrawTurnBanner(width);
             _floatingText.Draw(WorldToGui, _theme.FloatText);
 
@@ -590,6 +630,7 @@ namespace SovereignOfAshes.Presentation
             DrawHint(width, height);
             DrawRingControl(width);
             DrawTutorial(width, height);
+            DrawGuidedTips(width, height);
             DrawCardZoom(_zoomStartX, _zoomBaseY, _zoomWidth); // por cima dos painéis
 
             if (ShouldShowOffer)
@@ -718,8 +759,8 @@ namespace SovereignOfAshes.Presentation
             var close = new Rect(panel.xMax - 188f, panel.yMax - 62f, 160f, 42f);
             Vector2 mouse = Event.current != null ? Event.current.mousePosition : new Vector2(-1f, -1f);
             bool hover = close.Contains(mouse);
-            _theme.Frame(close, hover ? GuiTheme.Gold : GuiTheme.Bronze, hover ? new Color(0.55f, 0.16f, 0.10f) : new Color(0.40f, 0.11f, 0.08f), 3f);
-            _theme.ShadowText(close, "FECHAR", _theme.SmallNumber, Color.white);
+            _theme.ButtonSkin(close, ButtonTier.Primary, hover, 0.3f);
+            _theme.ShadowText(close, "FECHAR", _theme.ButtonText, new Color(1f, 0.953f, 0.839f));
             GUI.Label(new Rect(panel.x + 28f, panel.yMax - 58f, 600f, 40f), "Conceitos puros (Carne, Fogo, Ferro...) não têm efeito próprio.", _theme.Small);
 
             if (GUI.Button(close, GUIContent.none, GUIStyle.none))
@@ -787,7 +828,7 @@ namespace SovereignOfAshes.Presentation
         {
             float t = (Time.time - _bannerStart) / BannerDuration;
 
-            if (t < 0f || t > 1f || _session.Turns.State == TurnState.GameOver)
+            if (t < 0f || t > 1f || _session.Turns.State == TurnState.GameOver || Hidden(SovereignOfAshes.Session.GameSettings.HideTurnBanner))
             {
                 return;
             }
@@ -797,10 +838,12 @@ namespace SovereignOfAshes.Presentation
             float x = SidePanelWidth + 28f;
             float w = width - (SidePanelWidth + 28f) * 2f;
             var gold = new Color(GuiTheme.Gold.r, GuiTheme.Gold.g, GuiTheme.Gold.b, alpha);
+            PartScope scope = BeginPart(SovereignOfAshes.Session.HudPart.TurnBanner, new Vector2(width * 0.5f, y + 55f));
             _theme.Fill(new Rect(x, y, w, 110f), new Color(0f, 0f, 0f, 0.6f * alpha));
             _theme.Fill(new Rect(x, y, w, 3f), gold);
             _theme.Fill(new Rect(x, y + 107f, w, 3f), gold);
             _theme.ShadowText(new Rect(x, y, w, 110f), $"TURNO {_session.Turns.TurnNumber}", _theme.Banner, gold);
+            EndPart(scope);
         }
 
         private void DrawHand(float width, float height)
@@ -880,12 +923,33 @@ namespace SovereignOfAshes.Presentation
                 GUI.enabled = true;
             }
 
+            // O botão principal tem tamanho próprio (Interface e controles); o ponto fixo é o canto da tela.
+            PartScope endScope = BeginPart(SovereignOfAshes.Session.HudPart.EndTurn, new Vector2(width - 22f, height - 30f));
+            Vector2 endMouse = Event.current != null ? Event.current.mousePosition : new Vector2(-1f, -1f);
             var endTurn = new Rect(width - 262f, height - 110f, 240f, 80f);
-            bool endHover = endTurn.Contains(mouse) && canAct;
-            Color endBorder = canAct ? (endHover ? GuiTheme.Gold : GuiTheme.Bronze) : new Color(0.25f, 0.22f, 0.2f);
-            Color endFill = canAct ? (endHover ? new Color(0.55f, 0.16f, 0.10f) : new Color(0.40f, 0.11f, 0.08f)) : new Color(0.15f, 0.13f, 0.13f);
-            _theme.Frame(endTurn, endBorder, endFill, 4f);
-            _theme.ShadowText(endTurn, "ENCERRAR\nTURNO", _theme.ButtonText, canAct ? Color.white : GuiTheme.TextDim);
+            bool endHover = endTurn.Contains(endMouse) && canAct;
+
+            // Sem cartas que a Fé pague, o botão pulsa: é o convite para encerrar o turno (menos dúvida para quem começa).
+            bool anyAffordable = false;
+
+            for (int i = 0; i < hand.Count && !anyAffordable; i++)
+            {
+                anyAffordable = _session.Faith.CanAfford(hand[i].Cost);
+            }
+
+            bool nudge = canAct && !anyAffordable && _selectedCard < 0;
+            if (canAct)
+            {
+                // Botão principal da partida; pulsa mais forte quando não há mais nada que a Fé pague.
+                float pulse = nudge ? 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 5f) : 0.25f;
+                _theme.ButtonSkin(endTurn, ButtonTier.Primary, endHover, pulse);
+            }
+            else
+            {
+                _theme.Frame(endTurn, new Color(0.25f, 0.22f, 0.2f), new Color(0.15f, 0.13f, 0.13f), 4f);
+            }
+
+            _theme.ShadowText(endTurn, "ENCERRAR\nTURNO", _theme.ButtonText, canAct ? new Color(1f, 0.953f, 0.839f) : GuiTheme.TextDim);
 
             GUI.enabled = canAct;
 
@@ -901,14 +965,16 @@ namespace SovereignOfAshes.Presentation
             if (_selectedCard >= 0)
             {
                 var cancel = new Rect(width - 262f, height - 164f, 240f, 44f);
-                _theme.Frame(cancel, cancel.Contains(mouse) ? GuiTheme.Gold : GuiTheme.Bronze, new Color(0.16f, 0.11f, 0.08f), 3f);
-                _theme.ShadowText(cancel, "CANCELAR CARTA", _theme.SmallNumber, Color.white);
+                _theme.ButtonSkin(cancel, ButtonTier.Secondary, cancel.Contains(endMouse));
+                _theme.ShadowText(cancel, "CANCELAR CARTA", _theme.SmallNumber, cancel.Contains(endMouse) ? Color.white : GuiTheme.Parchment);
 
                 if (GUI.Button(cancel, GUIContent.none, GUIStyle.none))
                 {
                     _selectedCard = -1;
                 }
             }
+
+            EndPart(endScope);
 
             _zoomStartX = startX;
             _zoomBaseY = baseY;
@@ -947,11 +1013,19 @@ namespace SovereignOfAshes.Presentation
 
         private void DrawHint(float width, float height)
         {
+            if (Hidden(SovereignOfAshes.Session.GameSettings.HideHints))
+            {
+                return;
+            }
+
             string text = Time.time < _hintUntil ? _hint : DefaultHint();
 
             if (!string.IsNullOrEmpty(text))
             {
-                _theme.ShadowText(new Rect(0f, height - HandCardHeight - 44f, width, 26f), text, _theme.Centered, GuiTheme.Text);
+                var line = new Rect(0f, height - HandCardHeight - 44f, width, 26f);
+                PartScope scope = BeginPart(SovereignOfAshes.Session.HudPart.Hints, new Vector2(width * 0.5f, line.yMax));
+                _theme.ShadowText(line, text, _theme.Centered, GuiTheme.Text);
+                EndPart(scope);
             }
         }
 

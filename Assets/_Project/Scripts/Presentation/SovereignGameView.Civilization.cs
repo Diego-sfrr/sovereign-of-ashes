@@ -11,6 +11,18 @@ namespace SovereignOfAshes.Presentation
     {
         private string _pendingCivilization = CivilizationCatalog.DefaultId;
 
+        // Quão difícil é aprender cada civilização (para quem escolhe pela primeira vez).
+        private static string CivilizationComplexity(string id)
+        {
+            switch (id)
+            {
+                case "ash_children": return "Fácil";
+                case "abyss_smiths": return "Média";
+                case "time_hermits": return "Média";
+                default: return "Difícil";
+            }
+        }
+
         private void OpenCivilizationChoice(GameMode mode)
         {
             _pendingMode = mode;
@@ -20,13 +32,13 @@ namespace SovereignOfAshes.Presentation
         private void DrawCivilizationChoice(float width, float height)
         {
             string modeName = _pendingMode == GameMode.Endless ? "Modo Infinito" : "Nova partida";
-            const float cardHeight = 520f;
+            float cardHeight = _mobileUi ? 580f : 520f; // no celular a fonte é maior: o cartão ganha altura
             float top = Mathf.Max(170f, (height - cardHeight) * 0.5f + 30f);
             float head = top - 150f;
             _theme.ShadowText(new Rect(0f, head, width, 56f), "ESCOLHA SUA CIVILIZAÇÃO", _theme.Heading, GuiTheme.Gold);
             _theme.Divider(width * 0.5f - 300f, head + 60f, 600f);
             _theme.ShadowText(new Rect(0f, head + 72f, width, 30f),
-                $"{modeName}: cada seita muda como você joga. Depois você ainda escolhe um Pacto.", _theme.Centered, GuiTheme.Text);
+                $"{modeName}: cada seita muda como você joga. Primeira vez? Os Filhos da Cinza são a mais simples.", _theme.Centered, GuiTheme.Text);
 
             int count = CivilizationCatalog.All.Count;
             const float cardWidth = 340f;
@@ -40,7 +52,7 @@ namespace SovereignOfAshes.Presentation
                 var rect = new Rect(startX + i * (cardWidth + gap), top, cardWidth, cardHeight);
                 bool hover = rect.Contains(mouse);
                 _theme.Frame(rect, hover ? GuiTheme.Gold : GuiTheme.Bronze,
-                    hover ? new Color(0.20f, 0.14f, 0.07f) : new Color(0.10f, 0.08f, 0.08f), hover ? 5f : 4f);
+                    hover ? GuiTheme.ChromeHover : GuiTheme.Ink, hover ? 5f : 4f);
 
                 Texture2D portrait = CivilizationPortrait(civilization.Id, false);
 
@@ -52,7 +64,16 @@ namespace SovereignOfAshes.Presentation
                 }
 
                 GUI.Label(new Rect(rect.x + 108f, rect.y + 16f, rect.width - 120f, 56f), civilization.Name, _theme.Title);
-                GUI.Label(new Rect(rect.x + 108f, rect.y + 70f, rect.width - 120f, 28f), $"Poder {civilization.MilitaryPower}", HintStyle);
+                GUI.Label(new Rect(rect.x + 108f, rect.y + 70f, rect.width - 120f, 28f),
+                    $"Poder {civilization.MilitaryPower}  ·  {CivilizationComplexity(civilization.Id)}", HintStyle);
+
+                // Primeira partida: a civilização mais simples vem marcada como recomendada (as outras continuam livres).
+                if (civilization.Id == CivilizationCatalog.DefaultId && _settings.GamesStarted == 0)
+                {
+                    var tag = new Rect(rect.xMax - 168f, rect.y - 15f, 156f, 28f);
+                    _theme.Frame(tag, GuiTheme.Gold, GuiTheme.ChromeSelected, 2f);
+                    _theme.ShadowText(tag, "RECOMENDADA", _theme.SmallNumber, Color.white);
+                }
 
                 var style = new GUIContent(civilization.Style);
                 float styleHeight = HintStyle.CalcHeight(style, rect.width - 40f);
@@ -83,7 +104,11 @@ namespace SovereignOfAshes.Presentation
                 GUI.Label(new Rect(rect.x + 20f, y + 22f, rect.width - 40f, curseHeight), curse, HintStyle);
                 GUI.color = previous;
 
-                GUI.Label(new Rect(rect.x + 20f, rect.yMax - 84f, rect.width - 40f, 22f), $"OFERENDAS FAVORECEM: {civilization.NicheLabel}", _theme.Tag);
+                GUI.color = GuiTheme.TextDim;
+                GUI.Label(new Rect(rect.x + 20f, rect.yMax - 104f, rect.width - 40f, 22f), "OFERENDAS FAVORECEM", _theme.Tag);
+                GUI.color = Color.white;
+                GUI.Label(new Rect(rect.x + 20f, rect.yMax - 82f, rect.width - 40f, 26f), civilization.NicheLabel, _theme.Tag);
+                GUI.color = previous;
 
                 _theme.ShadowText(new Rect(rect.x, rect.yMax - 46f, rect.width, 30f), hover ? "CLIQUE PARA ESCOLHER" : "ESCOLHER",
                     _theme.Centered, hover ? GuiTheme.Gold : GuiTheme.TextDim);

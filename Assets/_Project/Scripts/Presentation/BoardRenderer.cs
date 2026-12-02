@@ -40,7 +40,7 @@ namespace SovereignOfAshes.Presentation
     {
         private const int SegmentsPerSector = 10;
         private const float SectorGapDegrees = 1.6f;
-        private const float TerrainUvScale = 0.33f;
+        private const float TerrainUvScale = 0.5f;
 
         private readonly GameObject _root;
         private readonly Transform[] _ringRoots;
@@ -81,6 +81,9 @@ namespace SovereignOfAshes.Presentation
             _coreMaterial = CreateMaterial(null);
             CreatePiece("Núcleo Divino", _root.transform, BuildDisc(layout.CoreRadius, 48), _coreMaterial);
 
+            // Os enfeites vêm antes dos anéis porque cada anel recebe uma moldura deles.
+            _decor = new BoardDecor(layout, _root.transform, skin.Glow);
+
             _ringRoots = new Transform[layout.RingCount];
             _sectorMaterials = new Material[layout.RingCount, layout.SectorsPerRing];
 
@@ -104,9 +107,16 @@ namespace SovereignOfAshes.Presentation
                     _sectorMaterials[ring, plate] = material;
                     CreatePiece($"Placa {ring}-{plate}", ringObject.transform, mesh, material);
                 }
-            }
 
-            _decor = new BoardDecor(layout, _root.transform, skin.Glow);
+                _decor.AttachRingFrame(ring, ringObject.transform, SectorGapDegrees);
+            }
+        }
+
+        /// <summary>Multiplica as cores do fundo pintado (usado para esfriar o amarelo da pintura).</summary>
+        /// <param name="tint">Cor multiplicadora.</param>
+        public void SetBackdropTint(Color tint)
+        {
+            _backdropMaterial.color = tint;
         }
 
         /// <summary>
@@ -128,6 +138,13 @@ namespace SovereignOfAshes.Presentation
         public void AnimateDecor(float time, float coreHealth01)
         {
             _decor.Animate(time, coreHealth01);
+        }
+
+        /// <summary>Liga ou desliga a folhagem (a guirlanda em volta do tabuleiro).</summary>
+        /// <param name="visible">Se aparece.</param>
+        public void SetFoliageVisible(bool visible)
+        {
+            _decor.SetFoliageVisible(visible);
         }
 
         /// <summary>
@@ -241,9 +258,13 @@ namespace SovereignOfAshes.Presentation
                 uvs[i * 2] = new Vector2(cos * innerRadius * TerrainUvScale, sin * innerRadius * TerrainUvScale);
                 uvs[i * 2 + 1] = new Vector2(cos * outerRadius * TerrainUvScale, sin * outerRadius * TerrainUvScale);
 
-                // Escurece a borda interna para dar profundidade.
-                colors[i * 2] = new Color(0.72f, 0.72f, 0.72f, 1f);
-                colors[i * 2 + 1] = Color.white;
+                // Degradê: a borda interna fica mais escura (profundidade) e as laterais um pouco também (placa abaulada).
+                float across = Mathf.Sin(Mathf.PI * i / segments);
+                float side = 0.82f + 0.18f * Mathf.Sqrt(Mathf.Max(0f, across));
+                float innerShade = 0.68f * side;
+                float outerShade = 1.00f * side;
+                colors[i * 2] = new Color(innerShade, innerShade, innerShade, 1f);
+                colors[i * 2 + 1] = new Color(outerShade, outerShade, outerShade, 1f);
             }
 
             for (int i = 0; i < segments; i++)

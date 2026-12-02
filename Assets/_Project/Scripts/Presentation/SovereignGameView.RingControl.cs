@@ -30,6 +30,19 @@ namespace SovereignOfAshes.Presentation
 
         private void DrawRingControl(float width)
         {
+            if (Hidden(SovereignOfAshes.Session.GameSettings.HideIntervention))
+            {
+                _panelRects[PanelIdRing] = Rect.zero;
+                return;
+            }
+
+            // Divulgação progressiva: no modo simples a Intervenção só aparece depois do primeiro turno.
+            if (IsSimpleHud && _session.Turns.TurnNumber < 2)
+            {
+                _panelRects[PanelIdRing] = Rect.zero;
+                return;
+            }
+
             RingControlService control = _session.RingControl;
             bool available = control.CanUseNow && !IsAnimating;
             bool collapsed = IsCollapsed(PanelIntervention);
@@ -39,10 +52,21 @@ namespace SovereignOfAshes.Presentation
             Vector2 center = WorldToGui(Vector2.zero);
             float radius = Mathf.Abs(WorldToGui(new Vector2(0f, _layout.OuterEdge)).y - center.y);
             var basis = new Rect(center.x - radius - 22f - RingPanelWidth, center.y - 141f, RingPanelWidth, panelHeight);
-            Rect panel = PlacePanel(PanelIdRing, basis, width, CurrentHeight);
+
+            // Em telas estreitas não nasce por cima do painel da esquerda.
+            float leftEdge = _panelRects[PanelIdLeft].width > 0f ? _panelRects[PanelIdLeft].xMax + 10f : 10f;
+            basis.x = Mathf.Max(basis.x, leftEdge);
+            Rect panel = PlacePanel(PanelIdRing, basis, width, CurrentHeight, SovereignOfAshes.Session.HudPart.Intervention, basis.position);
+            PartScope scope = BeginPart(SovereignOfAshes.Session.HudPart.Intervention, basis.position);
+            DrawRingControlContent(control, available, panel, basis);
+            EndPart(scope);
+        }
+
+        private void DrawRingControlContent(RingControlService control, bool available, Rect panel, Rect basis)
+        {
             DrawPanelHandle(PanelIdRing, basis, panel);
 
-            _theme.Frame(panel, available ? GuiTheme.Bronze : new Color(0.25f, 0.2f, 0.16f), new Color(0.07f, 0.06f, 0.08f, 0.94f), 3f);
+            _theme.Frame(panel, available ? GuiTheme.Bronze : Color.Lerp(GuiTheme.Bronze, GuiTheme.Ink, 0.55f), GuiTheme.PanelFill, 3f);
 
             float y = panel.y + 10f;
 
@@ -92,8 +116,8 @@ namespace SovereignOfAshes.Presentation
         {
             Vector2 mouse = Event.current != null ? Event.current.mousePosition : new Vector2(-1f, -1f);
             bool hover = enabled && rect.Contains(mouse);
-            Color border = enabled ? (hover ? GuiTheme.Gold : GuiTheme.Bronze) : new Color(0.22f, 0.19f, 0.16f);
-            Color fill = enabled ? (hover ? new Color(0.34f, 0.23f, 0.10f) : new Color(0.17f, 0.12f, 0.08f)) : new Color(0.09f, 0.08f, 0.08f);
+            Color border = enabled ? (hover ? GuiTheme.Gold : GuiTheme.Bronze) : Color.Lerp(GuiTheme.Bronze, GuiTheme.Ink, 0.6f);
+            Color fill = enabled ? (hover ? GuiTheme.ChromeHover : GuiTheme.Chrome) : GuiTheme.Ink;
             _theme.Frame(rect, border, fill, 2f);
             _theme.ShadowText(rect, label, _theme.SmallNumber, enabled ? Color.white : GuiTheme.TextDim);
 

@@ -12,7 +12,7 @@ namespace SovereignOfAshes.EditorTools
     {
         /// <summary>Aumente quando mudar as regras de importação: força o Unity a reimportar as texturas existentes.</summary>
         /// <returns>Versão das regras.</returns>
-        public override uint GetVersion() => 3;
+        public override uint GetVersion() => 4;
 
         private void OnPreprocessTexture()
         {
@@ -28,7 +28,7 @@ namespace SovereignOfAshes.EditorTools
             var importer = (TextureImporter)assetImporter;
             importer.textureType = TextureImporterType.Default;
             importer.sRGBTexture = true;
-            bool hasAlpha = path.EndsWith("/Resources/UI/logo.png");
+            bool hasAlpha = path.EndsWith("/Resources/UI/logo.png") || path.EndsWith("/Resources/UI/logo_emerald.png");
             importer.alphaSource = hasAlpha ? TextureImporterAlphaSource.FromInput : TextureImporterAlphaSource.None;
             importer.alphaIsTransparency = hasAlpha;
             importer.mipmapEnabled = true;

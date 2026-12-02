@@ -51,6 +51,7 @@ namespace SovereignOfAshes.Presentation
                 ? new Vector2(viewHeight * textureAspect, viewHeight)
                 : new Vector2(viewHeight * aspect, viewHeight * aspect / textureAspect);
             _board.SetBackdropRect(new Vector2(_cameraBase.x, _cameraBase.y), size);
+            _board.SetFoliageVisible(GuiTheme.FoliageEnabled);
             _board.AnimateDecor(Time.time, (float)_session.DivineCore.CurrentHealth / _session.DivineCore.MaxHealth);
 
             _predictions.Clear();
@@ -207,7 +208,7 @@ namespace SovereignOfAshes.Presentation
             GUI.Label(new Rect(x, y, w - 30f, 26f), title, _theme.Title);
 
             var marker = new Rect(x + w - 24f, y + 1f, 22f, 22f);
-            _theme.Frame(marker, GuiTheme.Bronze, new Color(0.12f, 0.09f, 0.08f), 2f);
+            _theme.Frame(marker, GuiTheme.Bronze, GuiTheme.Chrome, 2f);
             _theme.ShadowText(marker, collapsed ? "+" : "-", _theme.SmallNumber, GuiTheme.Gold);
 
             if (GUI.Button(row, GUIContent.none, GUIStyle.none))
@@ -258,6 +259,11 @@ namespace SovereignOfAshes.Presentation
             }
 
             y += 4f;
+
+            if (Hidden(SovereignOfAshes.Session.GameSettings.HideCommandments))
+            {
+                return;
+            }
 
             if (!SectionOpen(ref y, x, w, "Mandamentos", PanelCommandments))
             {
@@ -536,12 +542,12 @@ namespace SovereignOfAshes.Presentation
 
         private void DrawTopBar(float width)
         {
-            _theme.Frame(new Rect(0f, 0f, width, TopBarHeight), GuiTheme.Bronze, new Color(0.06f, 0.05f, 0.07f, 0.97f), 3f);
-            _theme.Image(new Rect(18f, 8f, 40f, 40f), _art.Sprite("core"), Color.white);
+            _theme.BarSkin(new Rect(0f, 0f, width, TopBarHeight));
+            _theme.Image(new Rect(18f, 8f, 40f, 40f), _art.Emblem(GuiTheme.Palette), Color.white);
 
             if (!_mobileUi)
             {
-                _theme.ShadowText(new Rect(66f, 12f, 280f, 40f), "SOVEREIGN OF ASHES", _theme.Number, GuiTheme.Gold);
+                _theme.ShadowText(new Rect(66f, 12f, 310f, 40f), "SOVEREIGN OF ASHES", _theme.BrandText, GuiTheme.Gold);
             }
 
             TurnSystem turns = _session.Turns;
@@ -566,30 +572,59 @@ namespace SovereignOfAshes.Presentation
             DrawCoreHearts(heartsX, 8f);
             _faithGuiPosition = new Vector2(faithX + ClusterWidth * 0.5f, 30f);
 
-            // Botão do Grimório (também abre com a tecla G).
-            var grimoire = new Rect(width - 224f, 10f, 208f, 44f);
+            // Os botões do alto têm tamanho e opacidade próprios; o ponto fixo é o canto superior direito.
+            PartScope buttonsScope = BeginPart(SovereignOfAshes.Session.HudPart.TopButtons, new Vector2(width - 16f, 10f));
             Vector2 mouse = Event.current != null ? Event.current.mousePosition : new Vector2(-1f, -1f);
-            bool hover = grimoire.Contains(mouse);
-            _theme.Frame(grimoire, hover || _showGrimoire ? GuiTheme.Gold : GuiTheme.Bronze,
-                _showGrimoire ? new Color(0.34f, 0.22f, 0.08f) : new Color(0.16f, 0.11f, 0.08f), 3f);
-            _theme.Image(new Rect(grimoire.x + 8f, grimoire.y + 6f, 32f, 32f), _art.Sprite("book"), Color.white);
-            _theme.ShadowText(new Rect(grimoire.x + 36f, grimoire.y, grimoire.width - 40f, grimoire.height), "GRIMÓRIO  [G]",
-                _theme.SmallNumber, Color.white);
 
-            if (GUI.Button(grimoire, GUIContent.none, GUIStyle.none))
+            // Botão do Grimório (também abre com a tecla G). Pode ser ocultado em Configurações > Interface.
+            if (!Hidden(SovereignOfAshes.Session.GameSettings.HideGrimoireButton))
             {
-                _showGrimoire = !_showGrimoire;
+                var grimoire = new Rect(width - 224f, 10f, 208f, 44f);
+                bool hover = grimoire.Contains(mouse);
+                _theme.ButtonSkin(grimoire, _showGrimoire ? ButtonTier.Selected : ButtonTier.Secondary, hover && !_showGrimoire);
+                _theme.Image(new Rect(grimoire.x + 8f, grimoire.y + 6f, 32f, 32f), _art.Sprite("book"), Color.white);
+                _theme.ShadowText(new Rect(grimoire.x + 36f, grimoire.y, grimoire.width - 40f, grimoire.height), "GRIMÓRIO  [G]",
+                    _theme.SmallNumber, Color.white);
+
+                if (GUI.Button(grimoire, GUIContent.none, GUIStyle.none))
+                {
+                    _showGrimoire = !_showGrimoire;
+                }
+            }
+
+            // MAIS INFO / MENOS INFO: alterna rapidamente entre a tela simples e a completa.
+            float infoX = Hidden(SovereignOfAshes.Session.GameSettings.HideGrimoireButton) ? width - 120f : width - 330f;
+            infoX -= Hidden(SovereignOfAshes.Session.GameSettings.HidePauseButton) ? 0f : 110f;
+            bool simple = _settings.HiddenElements != 0;
+            var info = new Rect(infoX - 40f, 10f, 140f, 44f);
+
+            if (!TutorialActive)
+            {
+                _theme.ButtonSkin(info, ButtonTier.Secondary, info.Contains(mouse));
+                _theme.ShadowText(info, simple ? "MAIS INFO" : "MENOS INFO", _theme.SmallNumber, info.Contains(mouse) ? Color.white : GuiTheme.Parchment);
+
+                if (GUI.Button(info, GUIContent.none, GUIStyle.none))
+                {
+                    _settings.HiddenElements = simple ? 0 : SovereignOfAshes.Session.GameSettings.SimpleHud;
+                    SaveSettings();
+                }
             }
 
             // Botão de pausa: no celular não existe a tecla Esc.
-            var pause = new Rect(width - 330f, 10f, 96f, 44f);
-            _theme.Frame(pause, pause.Contains(mouse) ? GuiTheme.Gold : GuiTheme.Bronze, new Color(0.16f, 0.11f, 0.08f), 3f);
-            _theme.ShadowText(pause, "PAUSA", _theme.SmallNumber, Color.white);
-
-            if (GUI.Button(pause, GUIContent.none, GUIStyle.none))
+            if (!Hidden(SovereignOfAshes.Session.GameSettings.HidePauseButton))
             {
-                TogglePause();
+                float pauseX = Hidden(SovereignOfAshes.Session.GameSettings.HideGrimoireButton) ? width - 120f : width - 330f;
+                var pause = new Rect(pauseX, 10f, 96f, 44f);
+                _theme.ButtonSkin(pause, ButtonTier.Secondary, pause.Contains(mouse));
+                _theme.ShadowText(pause, "PAUSA", _theme.SmallNumber, pause.Contains(mouse) ? Color.white : GuiTheme.Parchment);
+
+                if (GUI.Button(pause, GUIContent.none, GUIStyle.none))
+                {
+                    TogglePause();
+                }
             }
+
+            EndPart(buttonsScope);
 
             int turnGoal = _session.TurnsToSurvive;
 
@@ -710,6 +745,16 @@ namespace SovereignOfAshes.Presentation
 
         private void DrawPiles(float height)
         {
+            if (Hidden(SovereignOfAshes.Session.GameSettings.HidePiles))
+            {
+                // Resumo discreto: o jogador continua sabendo quantas cartas restam, sem as pilhas grandes.
+                var summary = new Rect(14f, height - 46f, 250f, 30f);
+                _theme.Frame(summary, GuiTheme.Bronze, GuiTheme.Alpha(GuiTheme.Ink, 0.9f), 2f);
+                _theme.ShadowText(summary, $"Compra {_session.Deck.DrawPileCount}  ·  Descarte {_session.Deck.DiscardPileCount}",
+                    _theme.SmallNumber, GuiTheme.TextDim);
+                return;
+            }
+
             Texture2D back = _art.Painting(ArtCatalog.CardBackPath);
             float pileWidth = 100f * HandCardScale;
             float pileHeight = 134f * HandCardScale;
@@ -743,12 +788,12 @@ namespace SovereignOfAshes.Presentation
                 else
                 {
                     _theme.Frame(layer, GuiTheme.Bronze, new Color(0.22f, 0.1f, 0.16f), 3f);
-                    _theme.Image(new Rect(layer.center.x - 20f, layer.center.y - 20f, 40f, 40f), _art.Sprite("core"), Color.white);
+                    _theme.Image(new Rect(layer.center.x - 20f, layer.center.y - 20f, 40f, 40f), _art.Emblem(GuiTheme.Palette), Color.white);
                 }
             }
 
             var badge = new Rect(rect.center.x - 20f, rect.yMax - 22f, 40f, 28f);
-            _theme.Frame(badge, GuiTheme.Gold, new Color(0.08f, 0.06f, 0.08f), 2f);
+            _theme.Frame(badge, GuiTheme.Gold, GuiTheme.Ink, 2f);
             _theme.ShadowText(badge, count.ToString(), _theme.SmallNumber, Color.white);
         }
 
@@ -801,7 +846,10 @@ namespace SovereignOfAshes.Presentation
 
             if (painting != null)
             {
+                Color previousTint = GUI.color;
+                GUI.color = GuiTheme.BackdropTint;
                 CardPainter.DrawCover(new Rect(0f, 0f, width, height), painting);
+                GUI.color = previousTint;
                 _theme.Fill(new Rect(0f, 0f, width, height), new Color(0f, 0f, 0f, victory ? 0.28f : 0.42f));
             }
             else

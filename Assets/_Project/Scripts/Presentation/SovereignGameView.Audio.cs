@@ -207,7 +207,7 @@ namespace SovereignOfAshes.Presentation
             for (int i = 0; i < 10; i++)
             {
                 var rect = new Rect(controlX + 66f + i * (segment + 4f), y + 8f, segment, 32f);
-                _theme.Frame(rect, GuiTheme.Bronze, i < value ? GuiTheme.Gold : new Color(0.10f, 0.08f, 0.09f), 2f);
+                _theme.Frame(rect, GuiTheme.Bronze, i < value ? GuiTheme.Gold : GuiTheme.Ink, 2f);
             }
 
             if (OptionButton(new Rect(controlX + 66f + 10 * (segment + 4f) + 8f, y, 52f, 48f), "+", false))

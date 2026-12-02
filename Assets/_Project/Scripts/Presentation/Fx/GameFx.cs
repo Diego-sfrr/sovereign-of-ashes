@@ -229,7 +229,12 @@ namespace SovereignOfAshes.Presentation.Fx
             {
                 float flicker = 0.55f + 0.45f * Mathf.Sin(_time * 3f + ember.Phase);
                 float x = ember.X * width + Mathf.Sin(_time * 0.8f + ember.Phase) * 12f;
-                GUI.color = new Color(1f, 0.55f + 0.25f * flicker, 0.2f, 0.18f + 0.22f * flicker);
+                float moteAlpha = 0.18f + 0.22f * flicker;
+
+                // Na paleta Esmeralda as brasas viram faíscas verdes (almas), na Brasa continuam laranja.
+                GUI.color = GuiTheme.Palette == PaletteKind.Emerald
+                    ? new Color(0.35f + 0.2f * flicker, 1f, 0.62f + 0.1f * flicker, moteAlpha)
+                    : new Color(1f, 0.55f + 0.25f * flicker, 0.2f, moteAlpha);
                 GUI.DrawTexture(new Rect(x, ember.Y * height, ember.Size, ember.Size), white);
             }
 

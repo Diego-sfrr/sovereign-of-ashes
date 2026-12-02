@@ -16,8 +16,10 @@ namespace SovereignOfAshes.Session
 
         /// <summary>
         /// Endereço público do <c>version.json</c> que diz qual é a versão mais nova (vazio = sem aviso de atualização).
+        /// É o arquivo da Release mais recente do repositório público no GitHub: o <c>publicar-versao.ps1</c> sobe o
+        /// zip, o APK e esse arquivo, então o endereço nunca muda. Só https é aceito pelo atualizador.
         /// </summary>
-        public const string UpdateManifestUrl = "";
+        public const string UpdateManifestUrl = "https://github.com/Diego-sfrr/sovereign-of-ashes/releases/latest/download/version.json";
 
         /// <summary>Se existe um endereço de atualização configurado.</summary>
         public static bool HasUpdateChannel => !string.IsNullOrWhiteSpace(UpdateManifestUrl);
