@@ -174,7 +174,10 @@ Para publicar em outro lugar, apague `tools\release-repo.txt` e use `-ZipUrl`/`-
 (`tools\gist-id.txt`) — e troque a constante, porque ela fica gravada em cada build já entregue.
 
 O que o jogo envia: ao abrir, **uma** requisição GET ao endereço acima (como qualquer navegador: o IP e o `User-Agent`
-padrão do Unity, nada da partida nem de conta). Sem internet, não acontece nada.
+padrão do Unity, nada da partida nem de conta). Sem internet, não acontece nada. Conferido na 0.4.1 observando por 40 s
+as conexões TCP do processo: só `github.com` e a CDN de arquivos do GitHub, nenhuma para a Unity. A 0.4.0 ainda carregava
+os pacotes de analytics e de compras da Unity (`com.unity.analytics`, `com.unity.purchasing`) e, ao abrir, se conectava a
+`config.uca.cloud.unity3d.com` e `cdp.cloud.unity3d.com`; esses pacotes foram removidos na 0.4.1.
 
 ### Testar a atualização sem publicar nada
 
