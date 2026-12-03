@@ -182,6 +182,17 @@ uma partida inteira nem os botões que abrem o navegador (Feedback e Apoie o cri
 os pacotes de analytics e de compras da Unity (`com.unity.analytics`, `com.unity.purchasing`) e, ao abrir, se conectava a
 `config.uca.cloud.unity3d.com` e `cdp.cloud.unity3d.com`; esses pacotes foram removidos na 0.4.1.
 
+### Aviso do Google Play Protect no Android
+
+Ao instalar o APK, e também ao atualizar pelo botão ATUALIZAR AGORA, o Play Protect pode mostrar **"Este app pode ser
+nocivo"**. Na versão 0.4.1 isso aconteceu num aparelho de teste (02/12/2026): a análise na nuvem do Google devolveu
+"possivelmente indesejado" (`POTENTIALLY_UNWANTED`) do tipo `generic_malware`, sem citar nenhuma família de vírus
+conhecida, e o Google não informa o motivo. Não dá para provar de fora que um app não é nocivo, mas dá para conferir: o
+código-fonte está neste repositório; o SHA-256 dos arquivos está nas notas da Release; o APK pede só duas permissões do
+Android, `INTERNET` e `REQUEST_INSTALL_PACKAGES` (esta serve para o atualizador do jogo abrir o instalador do sistema); e
+a rede do jogo foi medida (parágrafo acima). Só instale se confiar: toque em "Mais detalhes" e escolha "Instalar mesmo
+assim" (o nome do botão pode variar no aparelho). Não é preciso desligar o Play Protect.
+
 ### Testar a atualização sem publicar nada
 
 O jogo aceita um servidor do próprio computador (só `127.0.0.1`/`localhost`): no Windows com
